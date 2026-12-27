@@ -2,22 +2,28 @@
 
 Free Tamil lyric video studio. No build step — static `index.html`, deploys on Vercel instantly.
 
-## Features (v2 — editor UI)
-- Dark editor layout: top bar (Import / pink Export), left icon rail
-  (Media, Music, Edit, Text, Looks), contextual panel, centre 9:16 preview,
-  right inspector (audio mix / clip / text), bottom timeline
-- Timeline: ruler, labelled scene clips per lyric line, pink audio waveform,
-  playhead, Split / Duplicate / Delete / Add text, zoom, snap
-- Free-licence catalogue search/filter/saved with licence + credit labels
-  (Wikimedia CC Tamil devotional, Pixabay Music, Jamendo — check per-track licence)
-- Upload own audio/media (stays on device), trim start/end, volume, fades
-- Lyric lines editor (one line = one scene), text presets, caption + credit generator
-- Edit: speed, motion, brightness/contrast/saturation; Looks: colour grades;
-  Media: original gradient scene backgrounds
-- Reference-style preview: centre band, black bars, cream/blossom, big white
-  caps, script sub-line, petals. Larger text / higher contrast, mobile collapse
-- Export: project JSON + caption for HyperFrames/FFmpeg render
-- v1 kept as `index-v1.html`
+## Features (v3 — Edits-style, mobile + desktop)
+- Edits-style UI (original code/design): dark near-black, top bar
+  (✕ / New project ▾ / search / HD / white Export pill), centre 9:16 preview
+  (black bars, cream blossom band, big white caps lyric, script sub-line, petals),
+  play + time + undo/redo, timeline with centre playhead, magenta audio track
+  with waveform + song name, labelled video scene clips + white + add button
+- Bottom tool bar: Audio / Text / Voice / Links / Captions / Blocks /
+  Doodles / Adjust (scrollable on mobile)
+- Responsive: desktop = left tool panel + preview + right inspector + timeline;
+  tablet ≤1100px inspector overlay; mobile ≤760px stacked like the Edits
+  screenshot, tool panel as bottom sheet, fixed bottom tools, scrollable timeline
+- Audio: free-licence Tamil catalogue search/mood/saved with licence + credit
+  labels (Wikimedia CC Tamil devotional, Pixabay Music, Jamendo — check
+  per-track licence); import own audio/video/image (stays on device), trim, volume
+- Text/Captions: lyric lines editor (one line = one scene), caption styles
+- Voice: mic recording (permission) with playback; Blocks: scene templates;
+  Doodles: draw overlay on preview; Adjust: brightness/contrast/saturation,
+  speed, motion, looks
+- Timeline Split / Duplicate / Delete / Add text, snap, zoom; autosave
+  (localStorage); keyboard: Space play, S split, F fullscreen, Ctrl/⌘+Z undo
+- Export dialog: caption + hashtags + music credit, project JSON download
+- v2 kept as `index-v2.html`, v1 as `index-v1.html`
 
 ## Legal
 No film-song downloading. Film songs: add free from Instagram/Edits music library when posting,

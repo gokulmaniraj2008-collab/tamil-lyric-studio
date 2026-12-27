@@ -1,404 +1,346 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tamil Lyric Studio — Video Editor</title>
-<meta name="description" content="Tamil lyric video studio — free-licence Tamil catalogue, upload, reference-style lyric preview.">
+<meta name="description" content="Tamil lyric video studio — free-licence Tamil catalogue, upload, Edits-style lyric editor for mobile and desktop.">
 <style>
 *{box-sizing:border-box}html,body{height:100%}
-body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b0b0f;color:#fff;font-size:15px;display:flex;flex-direction:column;overflow:hidden}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#07070a;color:#fff;font-size:15px;display:flex;flex-direction:column;overflow:hidden}
 button,input,textarea,select{font:inherit;color:#fff}
-button{cursor:pointer;border:1px solid #34343f;background:#1c1c24;border-radius:10px;padding:9px 14px;font-weight:600}
-button:hover{border-color:#ff4d7e}button.pink{background:#ff2e63;border-color:#ff2e63}button.ghost{background:transparent}
-input,textarea,select{width:100%;padding:11px;margin:6px 0 12px;border-radius:10px;border:1px solid #34343f;background:#14141b}
-input[type=range]{padding:0;accent-color:#ff2e63}label{font-size:14px;color:#d8d8e2;display:block;margin-top:8px}
-small,.muted{color:#b9b9c9;font-size:13px;line-height:1.45}a{color:#ff8fb0}
-/* top bar */
-.topbar{height:58px;flex:0 0 58px;display:flex;align-items:center;gap:14px;padding:0 16px;background:#121218;border-bottom:1px solid #26262f}
-.logo{font-weight:900;font-size:19px;white-space:nowrap}.logo i{color:#ff2e63;font-style:normal}
-.logo span{color:#ff8fb0}.proj{background:#1c1c24;border:1px solid #34343f;border-radius:10px;padding:8px 12px;color:#e8e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.spacer{flex:1}.saved{color:#9fe8b1;font-size:13px;white-space:nowrap}
-/* workspace */
-.workspace{flex:1;display:grid;grid-template-columns:78px 330px 1fr 310px;min-height:0}
-.rail{background:#101016;border-right:1px solid #26262f;display:flex;flex-direction:column;align-items:stretch;padding:10px 8px;gap:6px}
-.rail button{border:0;background:transparent;color:#cfcfdc;padding:12px 2px;border-radius:12px;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:5px}
-.rail button b{font-size:21px;line-height:1}.rail button.active{background:#3a1422;color:#ff8fb0}
-.panel,.inspector{background:#15151d;overflow-y:auto;padding:18px}
-.panel{border-right:1px solid #26262f}.inspector{border-left:1px solid #26262f}
-.panel h2,.inspector h2{font-size:19px;margin:0 0 6px}.panel h3,.inspector h3{font-size:15px;margin:20px 0 8px;color:#ffd7e4}
-.tool{display:none}.tool.active{display:block}
-.tabs{display:flex;gap:6px;margin:10px 0}.tabs button{flex:1;padding:8px 4px;font-size:13px}.tabs button.active{background:#3a1422;color:#ff8fb0;border-color:#ff2e63}
-.track{display:flex;gap:12px;align-items:center;border:1px solid #2c2c38;border-radius:14px;padding:12px;margin:10px 0;background:#1a1a23}
-.track.sel{border-color:#ff2e63;outline:1px solid #ff2e63}
-.cover{flex:0 0 52px;height:52px;border-radius:10px;display:grid;place-items:center;font-size:24px;background:linear-gradient(135deg,#ff2e63,#7a2b8f)}
-.track .grow{flex:1;min-width:0}.track b{display:block;font-size:15px;line-height:1.3}
-.tag{display:inline-block;background:#2a2a36;border-radius:20px;padding:3px 9px;font-size:12px;margin:4px 4px 0 0;color:#e8e8f0}
-.tag.lic{background:#123324;color:#9fe8b1}.heart{background:transparent;border:0;font-size:19px;padding:4px}.heart.on{color:#ff2e63}
-.drop{border:2px dashed #4a4a5a;border-radius:14px;padding:22px;text-align:center;color:#d8d8e2;background:#14141b}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.thumb{border-radius:12px;padding:14px 10px;min-height:82px;border:2px solid transparent;cursor:pointer;text-align:left;font-weight:700}
-.thumb small{display:block;color:#fff;opacity:.85;font-weight:400;margin-top:4px}.thumb.sel{border-color:#ff2e63}
-.seg{display:flex;gap:6px}.seg button{flex:1}.seg button.active{background:#ff2e63;border-color:#ff2e63}
-.preset{width:100%;text-align:left;margin:6px 0;padding:14px}.preset.sel{border-color:#ff2e63;background:#3a1422}
-/* preview */
-.stage{background:#050507;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;min-width:0;min-height:0}
-.stagebar{width:min(430px,100%);display:flex;justify-content:space-between;align-items:center;color:#d8d8e2;font-size:14px}
-#preview{position:relative;width:min(400px,92vw);aspect-ratio:9/16;max-height:calc(100vh - 330px);min-height:340px;background:#000;border-radius:18px;overflow:hidden;box-shadow:0 18px 60px #000}
-.band{position:absolute;left:0;right:0;top:23%;height:40%;background:linear-gradient(180deg,#f8eed4,#f2d3c4 60%,#eec3cf);overflow:hidden;transition:filter .3s,transform .6s}
-.band:before{content:"🌸 🌸 🌸";position:absolute;top:6px;left:0;right:0;text-align:center;font-size:30px;letter-spacing:18px;opacity:.9}
-.petal{position:absolute;color:#e7548c;animation:fall 6s linear infinite;font-size:17px;pointer-events:none}
-@keyframes fall{to{transform:translateY(360px) rotate(280deg);opacity:.05}}
-#titleCard{position:absolute;top:5%;width:100%;text-align:center;color:#ffd7e4;font-weight:800;font-size:19px;padding:0 14px}
-#bigLyric{position:absolute;left:10px;right:10px;top:27%;text-align:center;font-weight:900;font-size:clamp(27px,7vw,42px);line-height:1.08;color:#fff;text-transform:uppercase;text-shadow:3px 3px 0 #7a2b4d,-1px -1px 0 #7a2b4d,0 4px 18px #0008}
-#scriptLine{position:absolute;top:55%;width:100%;text-align:center;font-family:"Segoe Script",cursive;font-size:27px;color:#c2185b;padding:0 12px}
-#watermark{position:absolute;bottom:4%;width:100%;text-align:center;color:#ffffffaa;font-size:12px;letter-spacing:3px}
-.controls{display:flex;align-items:center;gap:14px}.controls button{border-radius:50%;width:46px;height:46px;padding:0;font-size:17px}
-#playBtn{width:58px;height:58px;background:#fff;color:#111;font-size:21px;border:0}
-#timecode{font-variant-numeric:tabular-nums;color:#e8e8f0;font-size:15px}
-/* timeline */
-.timeline{flex:0 0 218px;background:#111118;border-top:1px solid #26262f;padding:10px 16px 14px;display:flex;flex-direction:column}
-.tl-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tl-tools button{padding:7px 12px;font-size:14px}
-.tl-scroll{overflow-x:auto;overflow-y:hidden;margin-top:10px;flex:1}
-.tl-inner{position:relative;min-width:900px;height:100%}
-.ruler{position:relative;height:24px;color:#b9b9c9;font-size:12px;border-bottom:1px solid #2c2c38}
+button{cursor:pointer;border:1px solid #33333f;background:#1b1b23;border-radius:10px;padding:9px 14px;font-weight:600}
+button:hover{border-color:#ff4d7e}button.pink{background:#e91e8c;border-color:#e91e8c}
+input,textarea,select{width:100%;padding:11px;margin:6px 0 12px;border-radius:10px;border:1px solid #33333f;background:#14141b}
+input[type=range]{padding:0;accent-color:#e91e8c}label{font-size:14px;color:#dddde8;display:block;margin-top:8px}
+small,.muted{color:#bcbccb;font-size:13px;line-height:1.5}a{color:#ff8fc7}
+::-webkit-scrollbar{height:8px;width:8px}::-webkit-scrollbar-thumb{background:#33333f;border-radius:8px}
+.topbar{flex:0 0 56px;display:flex;align-items:center;gap:14px;padding:0 14px;background:#0a0a0e}
+.iconbtn{border:0;background:transparent;font-size:20px;padding:8px;border-radius:50%;line-height:1}
+.proj{border:0;background:transparent;font-size:17px;font-weight:600;display:flex;gap:8px;align-items:center;padding:8px 4px;white-space:nowrap}
+.proj .chev{color:#bcbccb;font-size:13px}.spacer{flex:1}
+.hd{font-weight:700;letter-spacing:.5px}
+.exportbtn{background:#fff;color:#000;border:0;border-radius:12px;padding:10px 22px;font-weight:700;font-size:16px}
+.saved{color:#9fe8b1;font-size:12px;white-space:nowrap}
+.workspace{flex:1;display:grid;grid-template-columns:340px 1fr 300px;min-height:0}
+.panel{background:#101016;border-right:1px solid #23232d;padding:16px;overflow-y:auto}
+.panel h2{margin:2px 0 12px;font-size:19px}
+.inspector{background:#101016;border-left:1px solid #23232d;padding:16px;overflow-y:auto}
+.inspector h2{margin:2px 0 12px;font-size:17px}
+.stage{display:flex;flex-direction:column;align-items:center;justify-content:center;background:#07070a;min-height:0;padding:10px;gap:8px}
+.preview{position:relative;height:100%;max-height:calc(100vh - 340px);aspect-ratio:9/16;max-width:94vw;background:#000;border-radius:18px;overflow:hidden;flex:0 1 auto}
+.band{position:absolute;left:0;right:0;top:24%;height:38%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:4%;overflow:hidden;background:linear-gradient(160deg,#fdf3e3,#fbe3e8 55%,#f7c9d4)}
+.band.zoom{animation:zoom 5s ease-in-out infinite alternate}.band.pan{animation:pan 5s ease-in-out infinite alternate}
+@keyframes zoom{from{transform:scale(1)}to{transform:scale(1.08)}}
+@keyframes pan{from{transform:translateX(-2%) scale(1.06)}to{transform:translateX(2%) scale(1.06)}}
+.lyric{font-family:Impact,"Arial Narrow Bold",system-ui,sans-serif;font-size:clamp(22px,4.2vh,44px);line-height:1.12;letter-spacing:1px;color:#fff;text-shadow:2px 2px 0 #c98aa0,-1px -1px 0 #c98aa0,0 4px 14px rgba(0,0,0,.25);text-transform:uppercase;z-index:2}
+.script{font-family:"Segoe Script","Brush Script MT",cursive;font-size:clamp(16px,2.6vh,28px);color:#d6336c;margin-top:8px;z-index:2}
+.petal{position:absolute;top:-4%;width:10px;height:14px;background:#f7a8c4;border-radius:80% 0 80% 0;opacity:.85;animation:fall linear infinite;z-index:1}
+@keyframes fall{to{transform:translateY(46vh) rotate(320deg)}}
+.watermark{position:absolute;bottom:5%;left:0;right:0;text-align:center;color:#d9a441;font-size:11px;letter-spacing:3px;font-weight:700}
+.titlecard{position:absolute;top:6%;left:0;right:0;text-align:center;color:#fff;font-weight:800;letter-spacing:2px;font-size:14px;text-shadow:0 2px 8px #000}
+#doodle{position:absolute;inset:0;width:100%;height:100%;z-index:3;display:none;touch-action:none}
+.transport{flex:0 0 auto;display:flex;align-items:center;gap:18px;width:min(560px,96vw);justify-content:space-between}
+.transport .time{text-align:center;font-variant-numeric:tabular-nums;line-height:1.25}
+.transport .time b{display:block;font-size:15px}.transport .time span{color:#bcbccb;font-size:14px}
+.playbtn{border:0;background:transparent;font-size:30px;padding:6px}
+.undobtn{border:0;background:transparent;font-size:22px;color:#e8e8f0;padding:6px}
+.undobtn:disabled{opacity:.3}
+.timeline{flex:0 0 168px;background:#0a0a0e;border-top:1px solid #1d1d26;position:relative;display:flex;flex-direction:column}
+.tl-tools{display:flex;gap:8px;align-items:center;padding:8px 12px;overflow-x:auto;white-space:nowrap}
+.tl-tools button{padding:6px 12px;font-size:13px;border-radius:8px}
+.tl-scroll{flex:1;overflow-x:auto;overflow-y:hidden;position:relative}
+.tl-inner{position:relative;min-width:100%;height:100%;padding:4px 50vw 8px 12px}
+.ruler{height:18px;color:#8a8a9c;font-size:11px;position:relative}
 .ruler span{position:absolute;transform:translateX(-50%)}
-.ruler i{position:absolute;bottom:0;width:1px;height:8px;background:#4a4a5a}
-.trackrow{display:flex;align-items:stretch;gap:0;margin-top:8px}
-.rowlabel{flex:0 0 34px;display:grid;place-items:center;font-size:17px}
-.clips{position:relative;flex:1;display:flex;gap:3px;height:58px}
-.clip{border-radius:9px;padding:8px;overflow:hidden;cursor:pointer;border:2px solid transparent;background:linear-gradient(135deg,#8a4b2a,#d98a4b 55%,#5b2b4d);min-width:70px}
-.clip b{display:block;font-size:12px;line-height:1.25;text-transform:uppercase}.clip small{color:#fff;opacity:.9}
-.clip.sel{border-color:#ff2e63;box-shadow:0 0 0 1px #ff2e63}
-.audio-track{position:relative;flex:1;height:46px;border-radius:9px;background:#3a1422;border:1px solid #ff2e6355;overflow:hidden;display:flex;align-items:center;padding:0 12px;gap:10px}
-.wave{flex:1;display:flex;align-items:center;gap:2px;height:34px;overflow:hidden}
-.wave i{flex:1;background:#ff7aa2;border-radius:2px;min-width:2px}
-#playhead{position:absolute;top:18px;bottom:0;width:2px;background:#fff;z-index:5;pointer-events:none}
-#playhead:before{content:"";position:absolute;top:-4px;left:-5px;border:6px solid transparent;border-top:8px solid #fff}
-output{color:#ff8fb0;font-weight:700}
-dialog{background:#17171f;color:#fff;border:1px solid #34343f;border-radius:16px;max-width:min(560px,92vw);padding:24px}
-dialog::backdrop{background:#000a}
-@media(max-width:1100px){.workspace{grid-template-columns:70px 290px 1fr}.inspector{display:none}.inspector.open{display:block;position:fixed;right:0;top:58px;bottom:218px;width:min(330px,92vw);z-index:20;box-shadow:-12px 0 40px #000}}
-@media(max-width:760px){
- body{overflow:auto}.topbar{gap:8px;padding:0 10px}.proj{display:none}.saved{display:none}
- .workspace{display:flex;flex-direction:column}
- .rail{flex-direction:row;order:2;padding:6px}.rail button{flex:1;padding:8px 2px}
- .stage{order:1;padding:12px}#preview{max-height:58vh;min-height:420px}
- .panel{order:3;border-right:0;overflow:visible}
- .timeline{flex-basis:230px}.inspector.open{bottom:0;top:58px}
+.track{display:flex;gap:3px;margin-top:5px;align-items:stretch}
+.tracklabel{flex:0 0 26px;display:flex;align-items:center;justify-content:center;color:#bcbccb;font-size:15px}
+.audioclip{flex:0 0 auto;height:38px;border-radius:8px;background:linear-gradient(90deg,#c4008f,#e91e8c);position:relative;overflow:hidden;display:flex;align-items:center;padding:0 12px;font-weight:700;font-size:14px;white-space:nowrap}
+.audioclip canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.45}
+.audioclip span{position:relative;z-index:1;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.sceneclip{flex:0 0 auto;height:52px;border-radius:8px;background:linear-gradient(160deg,#fbe3e8,#e8a7bd);color:#3a1020;padding:5px 8px;font-size:11px;font-weight:700;overflow:hidden;cursor:pointer;border:2px solid transparent;line-height:1.3}
+.sceneclip.active{border-color:#fff}
+.addclip{flex:0 0 52px;height:52px;border-radius:12px;background:#fff;color:#000;font-size:28px;border:0;font-weight:700}
+.playhead{position:absolute;top:34px;bottom:0;left:50%;width:2px;background:#fff;z-index:5;pointer-events:none}
+.bottomtools{flex:0 0 84px;background:#0a0a0e;border-top:1px solid #1d1d26;display:flex;overflow-x:auto;padding:8px 6px calc(8px + env(safe-area-inset-bottom))}
+.bottomtools button{flex:1 0 76px;border:0;background:transparent;color:#e8e8f0;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:13px;font-weight:500;padding:8px 4px;border-radius:14px}
+.bottomtools button .ic{font-size:23px;line-height:1}
+.bottomtools button.active{color:#ff8fc7;background:#22101c}
+.card{background:#17171f;border:1px solid #2a2a36;border-radius:14px;padding:12px;margin:0 0 10px}
+.trackrow{display:flex;gap:10px;align-items:center}
+.cover{flex:0 0 48px;height:48px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;background:linear-gradient(140deg,#e91e8c,#7b2ff7)}
+.trackrow .grow{flex:1;min-width:0}.trackrow b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{display:inline-block;background:#26262f;border-radius:20px;padding:3px 10px;font-size:12px;margin:2px 2px 2px 0;cursor:pointer;border:0}
+.chip.on{background:#e91e8c}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.preset{height:74px;border-radius:12px;border:2px solid transparent;cursor:pointer;display:flex;align-items:flex-end;padding:8px;font-weight:700;font-size:13px;color:#fff;text-shadow:0 1px 5px #000}
+.preset.on{border-color:#fff}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg button{padding:7px 12px}.seg button.on{background:#e91e8c;border-color:#e91e8c}
+dialog{background:#14141b;color:#fff;border:1px solid #33333f;border-radius:18px;max-width:min(560px,94vw);width:560px;padding:22px}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+.sheetclose{display:none}
+@media (max-width:1100px){.workspace{grid-template-columns:300px 1fr}.inspector{display:none}
+.inspector.open{display:block;position:fixed;right:0;top:56px;bottom:84px;width:min(320px,88vw);z-index:40;box-shadow:-8px 0 30px rgba(0,0,0,.6)}}
+@media (max-width:760px){
+ .workspace{grid-template-columns:1fr}
+ .panel{display:none;position:fixed;left:0;right:0;bottom:88px;max-height:52vh;z-index:40;border-top:1px solid #33333f;border-radius:20px 20px 0 0;box-shadow:0 -10px 34px rgba(0,0,0,.65)}
+ .panel.open{display:block}
+ .sheetclose{display:block;float:right}
+ .stage{padding:4px 8px 0}
+ .preview{height:auto;width:min(92vw,calc((100vh - 440px)*0.5625));min-width:200px;max-height:none}
+ .timeline{flex-basis:150px}
+ .bottomtools{flex-basis:88px}
+ .bottomtools button{flex-basis:68px}
+ .saved{display:none}.proj{font-size:16px}.exportbtn{padding:9px 18px}
+ .transport{gap:10px}
 }
-</style></head><body>
-
+</style></head>
+<body>
 <header class="topbar">
- <div class="logo"><i>▮▮▮</i> Tamil <span>Lyric Studio</span></div>
- <div class="proj" id="projName" title="Project">🌸 Theethiriyaai — Sunset Loop ▾</div>
- <div class="spacer"></div><span class="saved" id="saved">✓ Autosaved locally</span>
- <button class="ghost" id="inspectorBtn" title="Inspector">⚙ Inspector</button>
- <button id="importBtn">⬆ Import</button>
- <button class="pink" id="exportBtn">Export</button>
- <input type="file" id="file" accept="audio/*,image/*,video/*" hidden>
+ <button class="iconbtn" aria-label="Close" onclick="resetProject()">✕</button>
+ <button class="proj" onclick="renameProject()"><span id="projName">New project</span><span class="chev">▾</span></button>
+ <div class="spacer"></div><span class="saved" id="saved">● Saved</span>
+ <button class="iconbtn" aria-label="Search music" onclick="openTool('audio')">⌕</button>
+ <span class="hd">HD</span>
+ <button class="exportbtn" onclick="openExport()">Export</button>
 </header>
-
 <div class="workspace">
- <nav class="rail" aria-label="Tools">
-  <button data-tool="media"><b>🖼</b>Media</button>
-  <button data-tool="music" class="active"><b>🎵</b>Music</button>
-  <button data-tool="edit"><b>✂️</b>Edit</button>
-  <button data-tool="text"><b>T</b>Text</button>
-  <button data-tool="looks"><b>🎨</b>Looks</button>
-  <div class="spacer"></div>
-  <button id="helpBtn"><b>?</b>Help</button>
- </nav>
-
- <aside class="panel">
-  <section class="tool" id="tool-media">
-   <h2>Add media</h2><p class="muted">Files stay on your device. Nothing is uploaded.</p>
-   <div class="drop" id="drop">⬆<br><b>Import media</b><br><small>Tap Import, or drop audio / image / video here</small></div>
-   <h3>Scene backgrounds</h3><div class="grid2" id="bgGrid"></div>
-   <p class="muted">Original gradient scenes — no actor or Pinterest photos. Final render uses HyperFrames + AI images.</p>
-  </section>
-
-  <section class="tool active" id="tool-music">
-   <h2>Music</h2><p class="muted">Free-licence Tamil catalogue, online. Licence + credit shown for every track.</p>
-   <input id="q" placeholder="🔎 Search: devotional, romantic, Murugan…">
-   <div class="tabs"><button class="active" data-mood="">All tracks</button><button data-mood="saved">♥ Saved</button><button data-mood="devotional">Devotional</button><button data-mood="romantic">Romantic</button></div>
-   <div id="tracks"></div>
-   <button class="pink" style="width:100%" onclick="document.getElementById('file').click()">⬆ Import music</button>
-   <p class="muted">Film songs are not downloadable here — add them free from the Instagram/Edits music library when posting, trimmed to the first singing line.</p>
-  </section>
-
-  <section class="tool" id="tool-edit">
-   <h2>Edit clip</h2><p class="muted" id="editClipName">Scene 1</p>
-   <h3>Video speed</h3><div class="seg" id="speedSeg">
-    <button data-v="0.5">0.5×</button><button data-v="1" class="active">1×</button><button data-v="1.5">1.5×</button><button data-v="2">2×</button></div>
-   <h3>Motion</h3><div class="grid2" id="motionGrid"></div>
-   <label>Brightness <output id="bo">100%</output></label><input type="range" id="bright" min="50" max="150" value="100">
-   <label>Contrast <output id="co">100%</output></label><input type="range" id="contrast" min="50" max="150" value="100">
-   <label>Saturation <output id="so2">100%</output></label><input type="range" id="sat" min="0" max="200" value="100">
-  </section>
-
-  <section class="tool" id="tool-text">
-   <h2>Text &amp; lyrics</h2><p class="muted">One line = one scene on the timeline.</p>
-   <button class="pink" style="width:100%" id="addTextBtn">＋ Add text line</button>
-   <label>Lyric lines</label>
-   <textarea id="lyrics" rows="9">NEE ADHIKAALAI KEETRIN OLIYAA
-MENPESUM KAATRIN MOZHIYAA
-KANNAALE ENNAI KOTHTHI
-AZHAGAAKKUM AASAI OLIYAA
-NEE THARAI VEEZHNTHA VINMEEN THUGALAA
-VENNILAAVIN KADAISI MAGALAA
-PADAITHAVANIN PERUMAI PESUM
-NEEDHAAN AVAN PUGAZHAA
-THEETHIRIYAAI AANEN UNDHAN ANBILE</textarea>
-   <label>Seconds per line</label><input type="number" id="per" value="4.4" step="0.1" min="1" max="12">
-   <h3>Text presets</h3><div id="presetList"></div>
-   <h3>Caption + credit</h3>
-   <textarea id="caption" rows="5"></textarea>
-   <button id="copyCap" style="width:100%">Copy caption</button>
-  </section>
-
-  <section class="tool" id="tool-looks">
-   <h2>Looks</h2><p class="muted">Colour grade for the preview band.</p>
-   <div class="grid2" id="lookGrid"></div>
-  </section>
+ <aside class="panel" id="panel">
+  <button class="sheetclose iconbtn" onclick="closePanel()" aria-label="Close panel">✕</button>
+  <div id="panelBody"></div>
  </aside>
-
  <main class="stage">
-  <div class="stagebar"><span>9:16 ▾</span><span id="sceneLabel">Scene 1 / 9</span><button class="ghost" id="fsBtn" title="Fullscreen preview">⛶</button></div>
-  <div id="preview">
-   <div id="titleCard">Theethiriyaai 🌸</div>
-   <div class="band" id="band"></div>
-   <div id="bigLyric">NEE ADHIKAALAI KEETRIN OLIYAA</div>
-   <div id="scriptLine">nee adhikaalai keetrin oliyaa…</div>
-   <div id="watermark">GOKUL AI VIDEOS</div>
+  <div class="preview" id="preview">
+   <div class="titlecard" id="titleCard">THEETHIRIYAAI</div>
+   <div class="band" id="band">
+    <div class="lyric" id="lyricText">NEE ADHIKAALAI KEETRIN OLIYAA</div>
+    <div class="script" id="scriptText">nee adhikaalai…</div>
+   </div>
+   <canvas id="doodle" width="540" height="960"></canvas>
+   <div class="watermark">GOKUL AI VIDEOS</div>
   </div>
-  <div class="controls">
-   <span id="timecode">00:00.0 / 00:39.6</span>
-   <button id="prevBtn" title="Previous scene">⏮</button>
-   <button id="playBtn" title="Play / pause (Space)">▶</button>
-   <button id="nextBtn" title="Next scene">⏭</button>
-   <button id="muteBtn" title="Mute">🔊</button>
+  <div class="transport">
+   <button class="playbtn" id="playBtn" onclick="togglePlay()" aria-label="Play or pause">▶</button>
+   <button class="undobtn" onclick="openTool('blocks')" aria-label="Templates">▣</button>
+   <div class="time"><b id="curTime">00:00</b><span id="durTime">00:42</span></div>
+   <button class="undobtn" id="undoBtn" onclick="undo()" aria-label="Undo">↩</button>
+   <button class="undobtn" id="redoBtn" onclick="redo()" aria-label="Redo">↪</button>
   </div>
-  <audio id="audio" preload="metadata"></audio>
  </main>
-
  <aside class="inspector" id="inspector">
-  <h2 id="inspTitle">Audio mix</h2>
-  <div id="inspBody"></div>
+  <h2>Inspector</h2>
+  <div class="card"><b id="inspTrack">Kurai Ondum Illai</b><br><small id="inspLicence">CC BY 3.0 • credit required</small>
+   <label>Music volume <span id="volVal">80%</span></label>
+   <input type="range" id="vol" min="0" max="100" value="80" oninput="setVol(this.value)">
+   <label>Trim start (s)</label><input type="number" id="trimStart" min="0" step="0.1" value="0">
+   <label>Trim end (s, 0 = full)</label><input type="number" id="trimEnd" min="0" step="0.1" value="0">
+   <button onclick="playTrimmed()">▶ Play trimmed</button></div>
+  <div class="card"><b>Scene</b>
+   <label>Seconds per lyric line</label><input type="number" id="secPer" min="1" max="12" step="0.1" value="4.7" onchange="setSecPer(this.value)">
+   <label>Lyric size</label><input type="range" min="70" max="140" value="100" oninput="setLyricSize(this.value)">
+   <label>Script colour</label><input type="color" value="#d6336c" oninput="document.getElementById('scriptText').style.color=this.value">
+   <label>Title card</label><input id="titleInput" value="THEETHIRIYAAI" oninput="S.title=this.value;document.getElementById('titleCard').textContent=this.value;save()"></div>
+  <div class="card"><b>Export notes</b><br><small>Render with HyperFrames/FFmpeg template, −14 LUFS. Film songs: add free from Instagram/Edits music library at posting, trimmed to first sung line.</small></div>
  </aside>
 </div>
-
-<footer class="timeline">
+<section class="timeline">
+ <div class="playhead"></div>
  <div class="tl-tools">
-  <button id="splitBtn">✂ Split</button><button id="dupBtn">⧉ Duplicate</button>
-  <button id="delBtn">🗑 Delete</button><button id="tlAddBtn">＋ Add text</button>
-  <span class="muted" id="tlInfo"></span><div class="spacer"></div>
-  <label style="margin:0"><input type="checkbox" id="snap" checked style="width:auto"> Snap to cuts</label>
-  <button id="zoomOut">−</button><input type="range" id="zoom" min="60" max="220" value="100" style="width:110px;margin:0"><button id="zoomIn">＋</button>
+  <button onclick="splitLine()">✂ Split</button><button onclick="dupLine()">⧉ Duplicate</button>
+  <button onclick="delLine()">🗑 Delete</button><button onclick="openTool('text')">＋ Add text</button>
+  <span class="spacer"></span>
+  <button id="snapBtn" onclick="toggleSnap()">🧲 Snap</button>
+  <button onclick="zoomTl(-1)">−</button><button onclick="zoomTl(1)">＋</button>
+  <button onclick="document.getElementById('inspector').classList.toggle('open')">Inspector</button>
  </div>
  <div class="tl-scroll" id="tlScroll"><div class="tl-inner" id="tlInner">
-  <div id="playhead" style="left:34px"></div>
-  <div class="ruler" id="ruler" style="margin-left:34px"></div>
-  <div class="trackrow"><div class="rowlabel">🎬</div><div class="clips" id="clips"></div></div>
-  <div class="trackrow"><div class="rowlabel">🎵</div>
-   <div class="audio-track"><b id="audioName" style="white-space:nowrap">Kurai Ondum Illai</b><div class="wave" id="wave"></div></div>
-  </div>
+  <div class="ruler" id="ruler"></div>
+  <div class="track"><div class="tracklabel">♪</div><div class="audioclip" id="audioClip"><canvas id="wave" width="900" height="38"></canvas><span id="audioName">Kurai Ondum Illai — M.S. Subbulakshmi</span></div></div>
+  <div class="track" id="sceneTrack"><div class="tracklabel">🎞</div></div>
  </div></div>
-</footer>
-
-<dialog id="exportDlg"><h2>Export</h2>
- <p>Preview project is ready. Final MP4 render (1080×1920, −14 LUFS) uses the HyperFrames template + FFmpeg — low tokens, no credits.</p>
- <p class="muted">Exact film song? Export silent, upload in Instagram/Edits, add the song from the music library and drag the start to the first singing line. Free-licence catalogue tracks can be embedded with credit.</p>
- <textarea id="exportCaption" rows="5"></textarea>
- <div style="display:flex;gap:8px;flex-wrap:wrap">
-  <button class="pink" id="dlProject">⬇ Download project JSON</button>
-  <button id="copyCap2">Copy caption</button>
-  <button class="ghost" onclick="document.getElementById('exportDlg').close()">Close</button>
- </div></dialog>
-
-<dialog id="helpDlg"><h2>How to use Tamil Lyric Studio</h2>
- <p>1. Pick a free-licence track in <b>Music</b>, or Import your own audio.<br>
- 2. Edit lyric lines in <b>Text</b> — each line becomes a labelled scene clip.<br>
- 3. Click timeline clips to select; Split / Duplicate / Delete work on the selected scene.<br>
- 4. Adjust speed, motion and colour in <b>Edit</b> / <b>Looks</b>; audio mix is in the right inspector.<br>
- 5. Export downloads the project + caption for the HyperFrames render.</p>
- <p class="muted">Shortcuts: Space play/pause • S split • F fullscreen preview</p>
- <button class="pink" onclick="document.getElementById('helpDlg').close()">Start editing</button></dialog>
-
+</section>
+<nav class="bottomtools" id="bottomTools"></nav>
+<input type="file" id="fileInput" accept="audio/*,video/*,image/*" hidden>
+<audio id="audio" preload="metadata"></audio>
+<dialog id="exportDlg">
+ <h2 style="margin-top:0">Export</h2>
+ <label>Caption + hashtags + credit</label><textarea id="caption" rows="5"></textarea>
+ <div class="seg"><button class="pink" onclick="copyCaption()">Copy caption</button>
+ <button onclick="downloadJSON()">Download project JSON</button>
+ <button onclick="document.getElementById('exportDlg').close()">Close</button></div>
+ <p><small>Silent/template render → add film song from Instagram/Edits library, or use a free-licence track from Audio. 1080×1920, 30fps, −14 LUFS.</small></p>
+</dialog>
 <script>
-const $=id=>document.getElementById(id), esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const TRACKS=[
-{t:"Kurai Ondum Illai — M.S. Subbulakshmi",m:"devotional",lic:"CC BY 3.0",credit:"Saregama Carnatic Classical / Wikimedia Commons",src:"Wikimedia",icon:"🛕",dur:"0:26"},
-{t:"Murugan Songs — M.S. Subbulakshmi",m:"devotional",lic:"CC BY 3.0",credit:"Saregama Carnatic Classical / Wikimedia Commons",src:"Wikimedia",icon:"🦚",dur:"3:40"},
-{t:"Bhaja Govindam — M.S. Subbulakshmi",m:"devotional",lic:"CC BY 3.0",credit:"Saregama Carnatic Classical / Wikimedia Commons",src:"Wikimedia",icon:"🪔",dur:"4:10"},
-{t:"Tamil Romantic Instrumental",m:"romantic",lic:"Pixabay Licence — check track",credit:"Pixabay Music artist",src:"Pixabay",icon:"🌸",dur:"0:40"},
-{t:"Indian Romantic Piano",m:"romantic",lic:"Pixabay Licence — check track",credit:"Pixabay Music artist",src:"Pixabay",icon:"🎹",dur:"0:40"},
-{t:"Independent Tamil CC Tracks",m:"romantic",lic:"CC — check per track",credit:"Jamendo artist",src:"Jamendo",icon:"🎧",dur:"0:40"}];
-const BGS=[["Blossom Cream","linear-gradient(180deg,#f8eed4,#f2d3c4,#eec3cf)"],["Sunset Loop","linear-gradient(180deg,#ffd9a0,#ff8f6b,#7a2b4d)"],["Temple Dawn","linear-gradient(180deg,#fff3c4,#f0b26b,#8a4b2a)"],["Monsoon Peacock","linear-gradient(180deg,#bfe8d8,#2e8f7a,#123c4d)"],["Marigold","linear-gradient(180deg,#fff0b3,#ffb347,#c2571b)"],["Night Jasmine","linear-gradient(180deg,#e8e4ff,#8f7ac2,#2b234d)"]];
-const LOOKS=[["Original",""],["Warm Film","sepia(.35) saturate(1.2)"],["Teal & Orange","hue-rotate(-12deg) saturate(1.35) contrast(1.1)"],["Mono","grayscale(1) contrast(1.1)"],["Faded","saturate(.55) brightness(1.12)"],["Golden Hour","sepia(.25) hue-rotate(-8deg) saturate(1.4)"],["Cool Mist","hue-rotate(18deg) saturate(.8) brightness(1.05)"],["Vivid","saturate(1.7) contrast(1.15)"],["Vintage","sepia(.55) contrast(.92) brightness(1.05)"]];
-const MOTIONS=[["None",""],["Zoom in","scale(1.14)"],["Zoom out","scale(.92)"],["Pan left","translateX(-18px) scale(1.1)"],["Pan right","translateX(18px) scale(1.1)"]];
-const PRESETS=[["Reference — big white caps",42,"#c2185b"],["Title",48,"#7a2b8f"],["Subtitle",32,"#c2185b"],["Bold statement",52,"#d35400"],["Caption",28,"#2e6f8f"]];
-let chosen=TRACKS[0],saved=new Set(),mood="",sel=0,playing=false,playT=0,raf=null,lastTs=0;
-let lookFilter="",motion="",speed=1,bg=BGS[0][1],preset=PRESETS[0],uploadedName="";
-const lines=()=>$("lyrics").value.split("\n").map(s=>s.trim()).filter(Boolean);
-const per=()=>Math.max(1,+$("per").value||4.4), total=()=>lines().length*per();
-const fmt=s=>{s=Math.max(0,s);return "00:"+String(Math.floor(s/60)).padStart(2,"0")+":"+String(Math.floor(s%60)).padStart(2,"0")+"."+Math.floor((s%1)*10)};
-/* tools */
-document.querySelectorAll(".rail [data-tool]").forEach(b=>b.onclick=()=>{
- document.querySelectorAll(".rail [data-tool]").forEach(x=>x.classList.toggle("active",x===b));
- document.querySelectorAll(".tool").forEach(x=>x.classList.toggle("active",x.id==="tool-"+b.dataset.tool));
- renderInspector(b.dataset.tool);});
-$("inspectorBtn").onclick=()=>$("inspector").classList.toggle("open");
-$("helpBtn").onclick=()=>$("helpDlg").showModal();
-$("fsBtn").onclick=()=>$("preview").requestFullscreen&&$("preview").requestFullscreen();
-/* catalogue */
-function renderTracks(){const q=$("q").value.toLowerCase();
- const list=TRACKS.filter(x=>(mood==="saved"?saved.has(x.t):!mood||x.m===mood)&&JSON.stringify(x).toLowerCase().includes(q));
- $("tracks").innerHTML=list.map(x=>`<div class="track ${x===chosen?"sel":""}">
-  <div class="cover">${x.icon}</div><div class="grow"><b>${esc(x.t)}</b>
-  <span class="tag">${x.m} • ${x.dur}</span><span class="tag lic">${esc(x.lic)}</span><span class="tag">${x.src}</span>
-  <br><small>Credit: ${esc(x.credit)}</small></div>
-  <button class="heart ${saved.has(x.t)?"on":""}" title="Save" onclick="toggleSave('${esc(x.t)}')">♥</button>
-  <button class="${x===chosen?"pink":""}" onclick="pick(${TRACKS.indexOf(x)})">${x===chosen?"✓ On timeline":"Add"}</button></div>`).join("")
-  ||'<p class="muted">No match. Try devotional / romantic, or Import music.</p>';}
-window.toggleSave=t=>{saved.has(t)?saved.delete(t):saved.add(t);renderTracks()};
-window.pick=i=>{chosen=TRACKS[i];uploadedName="";$("audioName").textContent=chosen.t.split(" — ")[0];
- renderTracks();caption();renderInspector("music");autosave()};
-$("q").oninput=renderTracks;
-document.querySelectorAll("[data-mood]").forEach(b=>b.onclick=()=>{mood=b.dataset.mood;
- document.querySelectorAll("[data-mood]").forEach(x=>x.classList.toggle("active",x===b));renderTracks()});
-/* media / looks / motion / presets */
-$("bgGrid").innerHTML=BGS.map((b,i)=>`<button class="thumb ${i===0?"sel":""}" style="background:${b[1]};color:#3a1422" onclick="setBg(${i},this)">${b[0]}<small>Scene background</small></button>`).join("");
-window.setBg=(i,el)=>{bg=BGS[i][1];document.querySelectorAll("#bgGrid .thumb").forEach(x=>x.classList.remove("sel"));el.classList.add("sel");applyLook()};
-$("lookGrid").innerHTML=LOOKS.map((l,i)=>`<button class="thumb ${i===0?"sel":""}" style="background:${BGS[i%BGS.length][1]};filter:${l[1]};color:#3a1422" onclick="setLook(${i},this)">${l[0]}</button>`).join("");
-window.setLook=(i,el)=>{lookFilter=LOOKS[i][1];document.querySelectorAll("#lookGrid .thumb").forEach(x=>x.classList.remove("sel"));el.classList.add("sel");applyLook()};
-$("motionGrid").innerHTML=MOTIONS.map((m,i)=>`<button class="thumb ${i===0?"sel":""}" style="background:${BGS[(i+1)%BGS.length][1]};color:#3a1422" onclick="setMotion(${i},this)">${m[0]}</button>`).join("");
-window.setMotion=(i,el)=>{motion=MOTIONS[i][1];document.querySelectorAll("#motionGrid .thumb").forEach(x=>x.classList.remove("sel"));el.classList.add("sel");applyLook()};
-$("presetList").innerHTML=PRESETS.map((p,i)=>`<button class="preset ${i===0?"sel":""}" style="font-size:${Math.min(p[1],30)}px;font-weight:800" onclick="setPreset(${i},this)">${p[0]}</button>`).join("");
-window.setPreset=(i,el)=>{preset=PRESETS[i];document.querySelectorAll(".preset").forEach(x=>x.classList.remove("sel"));el.classList.add("sel");applyLook();show(sel)};
-function applyLook(){const b=$("band");b.style.background=bg;
- b.style.filter=`brightness(${$("bright").value}%) contrast(${$("contrast").value}%) saturate(${$("sat").value}%) ${lookFilter}`;
- b.style.transform=motion;}
-[["bright","bo"],["contrast","co"],["sat","so2"]].forEach(([id,out])=>$(id).oninput=e=>{$(out).textContent=e.target.value+"%";applyLook()});
-$("speedSeg").querySelectorAll("button").forEach(b=>b.onclick=()=>{speed=+b.dataset.v;
- $("speedSeg").querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===b))});
-/* preview + timeline */
-function show(i){const L=lines();if(!L.length)return;sel=((i%L.length)+L.length)%L.length;
- $("bigLyric").textContent=L[sel];$("bigLyric").style.fontSize=preset[1]+"px";
- $("scriptLine").textContent=L[sel].toLowerCase().slice(0,40)+"…";$("scriptLine").style.color=preset[2];
- $("sceneLabel").textContent=`Scene ${sel+1} / ${L.length}`;
- $("editClipName").textContent=`Scene ${sel+1}: ${L[sel]}`;
- document.querySelectorAll(".clip").forEach((c,j)=>c.classList.toggle("sel",j===sel));}
-function renderTimeline(){const L=lines(),T=total(),w=$("zoom").value;
- $("tlInner").style.minWidth=Math.max(760,T*w/4.4*4.4)+"px";
- $("ruler").innerHTML=Array.from({length:Math.floor(T/2)+1},(_,i)=>{const s=i*2;
-  return `<span style="left:${s/T*100}%">${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}</span><i style="left:${s/T*100}%"></i>`}).join("");
- $("clips").innerHTML=L.map((l,i)=>`<div class="clip ${i===sel?"sel":""}" style="flex:${per()}" title="${esc(l)}" onclick="seekScene(${i})">
-  <b>${i+1}. ${esc(l)}</b><small>${per().toFixed(1)}s</small></div>`).join("");
- $("tlInfo").textContent=`${L.length} scenes • ${T.toFixed(1)}s • 9:16`;
- $("timecode").textContent=fmt(playT)+" / "+fmt(T);movePlayhead();}
-window.seekScene=i=>{playT=i*per();show(i);renderTimeline();
- const a=$("audio");if(a.src)a.currentTime=(+$("trimStart")?.value||0)+playT;};
-function movePlayhead(){const inner=$("tlInner"),clips=$("clips");if(!clips.offsetWidth)return;
- const x=34+clips.offsetWidth*(total()?playT/total():0);$("playhead").style.left=x+"px";
- $("timecode").textContent=fmt(playT)+" / "+fmt(total());}
-function tick(ts){if(!playing)return;if(lastTs)playT+=(ts-lastTs)/1000*speed;lastTs=ts;
- if(playT>=total()){playT=0;pause()}const i=Math.min(lines().length-1,Math.floor(playT/per()));
- if(i!==sel)show(i);movePlayhead();raf=requestAnimationFrame(tick)}
-function play(){playing=true;lastTs=0;$("playBtn").textContent="⏸";
- const a=$("audio");if(a.src){a.currentTime=(+$("trimStart")?.value||0)+playT;a.play().catch(()=>{})}
- raf=requestAnimationFrame(tick)}
-function pause(){playing=false;$("playBtn").textContent="▶";cancelAnimationFrame(raf);$("audio").pause()}
-$("playBtn").onclick=()=>playing?pause():play();
-$("prevBtn").onclick=()=>seekScene(sel-1);$("nextBtn").onclick=()=>seekScene(sel+1);
-$("muteBtn").onclick=e=>{const a=$("audio");a.muted=!a.muted;e.target.textContent=a.muted?"🔇":"🔊"};
-$("zoom").oninput=renderTimeline;
-$("zoomIn").onclick=()=>{$("zoom").value=Math.min(220,+$("zoom").value+20);renderTimeline()};
-$("zoomOut").onclick=()=>{$("zoom").value=Math.max(60,+$("zoom").value-20);renderTimeline()};
-$("wave").innerHTML=Array.from({length:90},(_,i)=>`<i style="height:${8+Math.abs(Math.sin(i*.7))*22+((i*37)%9)}px"></i>`).join("");
-/* lyric editing ops */
-function setLines(L){$("lyrics").value=L.join("\n");sel=Math.min(sel,Math.max(0,L.length-1));
- playT=sel*per();show(sel);renderTimeline();caption();autosave()}
-$("lyrics").oninput=()=>{sel=0;playT=0;show(0);renderTimeline();caption();autosave()};
-$("per").oninput=()=>{playT=sel*per();renderTimeline();autosave()};
-const addLine=()=>{const L=lines();L.splice(sel+1,0,"NEW LYRIC LINE");setLines(L);seekScene(sel+1)};
-$("addTextBtn").onclick=addLine;$("tlAddBtn").onclick=addLine;
-$("dupBtn").onclick=()=>{const L=lines();L.splice(sel+1,0,L[sel]);setLines(L)};
-$("delBtn").onclick=()=>{const L=lines();if(L.length>1){L.splice(sel,1);setLines(L)}};
-$("splitBtn").onclick=()=>{const L=lines(),w=L[sel].split(" ");if(w.length<2)return;
- const h=Math.ceil(w.length/2);L.splice(sel,1,w.slice(0,h).join(" "),w.slice(h).join(" "));setLines(L)};
-document.addEventListener("keydown",e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName))return;
- if(e.code==="Space"){e.preventDefault();playing?pause():play()}
- if(e.key==="s"||e.key==="S")$("splitBtn").click();
- if(e.key==="f"||e.key==="F")$("fsBtn").click();});
-/* inspector */
-function renderInspector(tool){const t=tool||document.querySelector(".rail .active")?.dataset.tool||"music";
- if(t==="text"){$("inspTitle").textContent="Text settings";
-  $("inspBody").innerHTML=`<p><b>Scene ${sel+1}</b></p><p class="muted">${esc(lines()[sel]||"")}</p>
-  <label>Lyric size <output id="lsOut">${preset[1]}px</output></label>
-  <input type="range" id="lyricSize" min="24" max="56" value="${preset[1]}">
-  <label>Script colour</label><input type="color" id="scriptColor" value="${preset[2]}" style="height:48px;padding:4px">
-  <label>Title card</label><input id="titleInput" value="${esc($("titleCard").textContent)}">
-  <button style="width:100%" onclick="document.querySelector('[data-tool=text]').click()">Edit all lyric lines</button>`;
-  $("lyricSize").oninput=e=>{preset[1]=+e.target.value;$("lsOut").textContent=e.target.value+"px";show(sel)};
-  $("scriptColor").oninput=e=>{preset[2]=e.target.value;show(sel)};
-  $("titleInput").oninput=e=>$("titleCard").textContent=e.target.value;return}
- if(t==="edit"||t==="media"||t==="looks"){$("inspTitle").textContent=t==="looks"?"Look":"Clip";
-  $("inspBody").innerHTML=`<p><b>Scene ${sel+1}</b> • ${per().toFixed(1)}s</p>
-  <p class="muted">${esc(lines()[sel]||"")}</p>
-  <p class="muted">Trim on timeline: change “Seconds per line” in Text, or Split / Duplicate / Delete the selected clip.</p>
-  <button style="width:100%;margin:6px 0" onclick="seekScene(${sel})">▶ Preview this scene</button>
-  <button style="width:100%" onclick="document.querySelector('[data-tool=${t==="looks"?"looks":"edit"}]').click()">Open ${t==="looks"?"Looks":"Edit"} panel</button>`;return}
- $("inspTitle").textContent="Audio mix";
- $("inspBody").innerHTML=`<p><b>${esc(uploadedName||chosen.t)}</b></p>
-  <p class="muted">${uploadedName?"Your uploaded audio — stays on device.":esc(chosen.lic)+" • Credit: "+esc(chosen.credit)}</p>
-  <label>Music volume <output id="volOut">80%</output></label>
-  <input type="range" id="vol" min="0" max="100" value="80">
-  <label>Trim start <output id="tsOut">0s</output></label>
-  <input type="range" id="trimStart" min="0" max="60" value="0">
-  <label>Trim end <output id="teOut">40s</output></label>
-  <input type="range" id="trimEnd" min="5" max="180" value="40">
-  <label>Fade in <output>0.3s</output></label><input type="range" min="0" max="30" value="3">
-  <label>Fade out <output>1.0s</output></label><input type="range" min="0" max="30" value="10">
-  <button class="pink" style="width:100%" id="playTrim">▶ Play trimmed part</button>
-  <audio id="audio2" controls style="width:100%;margin-top:12px"></audio>`;
- const a2=$("audio2");if($("audio").src)a2.src=$("audio").src;
- $("vol").oninput=e=>{$("volOut").textContent=e.target.value+"%";$("audio").volume=e.target.value/100;a2.volume=e.target.value/100};
- $("trimStart").oninput=e=>$("tsOut").textContent=e.target.value+"s";
- $("trimEnd").oninput=e=>$("teOut").textContent=e.target.value+"s";
- $("playTrim").onclick=()=>{const a=$("audio");if(!a.src){alert("Import your audio first, or pick a catalogue track for the caption credit.");return}
-  a.currentTime=+$("trimStart").value;a.play();
-  const iv=setInterval(()=>{if(a.currentTime>=+$("trimEnd").value){a.pause();clearInterval(iv)}},250)};}
-/* import */
-$("importBtn").onclick=()=>$("file").click();
-function handleFile(f){if(!f)return;
- if(f.type.startsWith("audio")){$("audio").src=URL.createObjectURL(f);uploadedName=f.name;
-  $("audioName").textContent=f.name.slice(0,28);renderInspector("music");caption()}
- else{$("band").style.background=`center/cover url(${URL.createObjectURL(f)})`;bg=$("band").style.background}
- autosave()}
-$("file").onchange=e=>handleFile(e.target.files[0]);
-$("drop").onclick=()=>$("file").click();
-["dragover","dragleave","drop"].forEach(ev=>$("drop").addEventListener(ev,e=>{e.preventDefault();
- $("drop").style.borderColor=ev==="dragover"?"#ff2e63":"";if(ev==="drop")handleFile(e.dataTransfer.files[0])}));
-/* caption / export */
-function caption(){const first=lines()[0]||"Tamil lyric video";
- const nice=first.charAt(0)+first.slice(1).toLowerCase();
- $("caption").value=`${nice} ✨🌸\n#tamillyrics #lyricvideo #tamilsong\nMusic: ${uploadedName||chosen.t+" ("+chosen.lic+") — "+chosen.credit}`;}
-const copyCap=()=>navigator.clipboard&&navigator.clipboard.writeText($("caption").value);
-$("copyCap").onclick=copyCap;$("copyCap2").onclick=copyCap;
-$("exportBtn").onclick=()=>{caption();$("exportCaption").value=$("caption").value;$("exportDlg").showModal()};
-$("dlProject").onclick=()=>{const data={project:"tamil-lyric-studio",version:2,lyrics:lines(),secondsPerLine:per(),
- track:uploadedName||chosen,caption:$("caption").value,format:"1080x1920",render:"HyperFrames + FFmpeg, -14 LUFS",
- note:"Film songs: add from Instagram/Edits library when posting."};
- const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
- a.download="tamil-lyric-studio-project.json";a.click()};
-function autosave(){$("saved").textContent="✓ Autosaved locally "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
- try{localStorage.setItem("tls-v2",JSON.stringify({lyrics:$("lyrics").value,per:$("per").value,track:chosen.t}))}catch(e){}}
-try{const s=JSON.parse(localStorage.getItem("tls-v2")||"null");
- if(s&&s.lyrics){$("lyrics").value=s.lyrics;$("per").value=s.per||4.4;
-  const f=TRACKS.find(x=>x.t===s.track);if(f)chosen=f;$("audioName").textContent=chosen.t.split(" — ")[0]}}catch(e){}
-/* petals */
-for(let i=0;i<16;i++){const p=document.createElement("span");p.className="petal";p.textContent="🌸";
- p.style.left=Math.random()*95+"%";p.style.top="-20px";p.style.animationDelay=(Math.random()*6)+"s";$("band").appendChild(p)}
-renderTracks();caption();show(0);renderTimeline();renderInspector("music");applyLook();
-// Supabase (optional, env placeholders — no keys in code):
-// NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY set in Vercel env.
-</script></body></html>
+"use strict";
+const $=id=>document.getElementById(id);
+const CATALOG=[
+ {t:"Kurai Ondum Illai",a:"M.S. Subbulakshmi",mood:"Devotional",lic:"CC BY 3.0",src:"Wikimedia Commons",dur:"0:26"},
+ {t:"Nagumomu",a:"M.S. Subbulakshmi",mood:"Devotional",lic:"CC BY 3.0",src:"Wikimedia Commons",dur:"3:12"},
+ {t:"Bhaja Govindam",a:"M.S. Subbulakshmi",mood:"Devotional",lic:"CC BY 3.0",src:"Wikimedia Commons",dur:"4:05"},
+ {t:"Murugan Songs Collection",a:"Saregama Carnatic",mood:"Devotional",lic:"CC BY 3.0",src:"Wikimedia Commons",dur:"5:40"},
+ {t:"Romantic Piano Tamil Style",a:"Pixabay Artist",mood:"Romantic",lic:"Pixabay Licence",src:"Pixabay Music",dur:"2:18"},
+ {t:"Monsoon Strings",a:"Pixabay Artist",mood:"Romantic",lic:"Pixabay Licence",src:"Pixabay Music",dur:"1:54"},
+ {t:"Chennai Evening Lo-fi",a:"Jamendo Artist",mood:"Lo-fi",lic:"CC BY-NC",src:"Jamendo",dur:"2:41"},
+ {t:"Temple Bells Ambient",a:"Jamendo Artist",mood:"Ambient",lic:"CC BY",src:"Jamendo",dur:"3:03"}];
+const BLOCKS=[
+ {n:"Blossom Cream",g:"linear-gradient(160deg,#fdf3e3,#fbe3e8 55%,#f7c9d4)"},
+ {n:"Golden Rain",g:"linear-gradient(160deg,#fff3c4,#ffd98a 55%,#f2a65a)"},
+ {n:"Monsoon Teal",g:"linear-gradient(160deg,#dff6f2,#9fd8d2 55%,#3d8b8b)"},
+ {n:"Rose Dusk",g:"linear-gradient(160deg,#ffe0ec,#f7a8c4 55%,#b83a6e)"},
+ {n:"Temple Marigold",g:"linear-gradient(160deg,#fff7d6,#ffc46b 55%,#e07b24)"},
+ {n:"Night Jasmine",g:"linear-gradient(160deg,#e8e6ff,#b8b0e8 55%,#4a3f8f)"}];
+const TOOLS=[["audio","♪","Audio"],["text","Aa","Text"],["voice","🎙","Voice"],["links","🔗","Links"],["captions","CC","Captions"],["blocks","▦","Blocks"],["doodles","〰","Doodles"],["adjust","◐","Adjust"]];
+let S={lines:["NEE ADHIKAALAI KEETRIN OLIYAA","MENPESUM KAATRIN MOZHIYAA","KANNAALE ENNAI KOTHTHI","AZHAGAAKKUM AASAI OLIYAA","NEE THARAI VEEZHNTHA VINMEEN THUGALAA","VENNILAAVIN KADAISI MAGALAA","PADAITHAVANIN PERUMAI PESUM","NEEDHAAN AVAN PUGAZHAA","THEETHIRIYAAI AANEN UNDHAN ANBILE"],secPer:4.7,track:0,proj:"New project",title:"THEETHIRIYAAI",saved:[],block:0};
+try{const old=JSON.parse(localStorage.getItem("tls-v3")||"null");if(old&&old.lines)S=Object.assign(S,old);}catch(e){}
+let tool="audio",playing=false,timer=null,cur=0,pxPerSec=26,snap=true,hist=[],histI=-1,mediaRec=null,chunks=[],speed=1;
+const dur=()=>Math.round(S.lines.length*S.secPer);
+const fmt=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(Math.floor(s%60)).padStart(2,"0");
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function save(){$("saved").textContent="● Saving…";try{localStorage.setItem("tls-v3",JSON.stringify(S));}catch(e){}setTimeout(()=>$("saved").textContent="● Saved",250);}
+function pushHist(){hist=hist.slice(0,histI+1);hist.push(JSON.stringify(S.lines));if(hist.length>40)hist.shift();histI=hist.length-1;updUndo();}
+function updUndo(){$("undoBtn").disabled=histI<=0;$("redoBtn").disabled=histI>=hist.length-1;}
+function undo(){if(histI>0){histI--;S.lines=JSON.parse(hist[histI]);refresh();updUndo();}}
+function redo(){if(histI<hist.length-1){histI++;S.lines=JSON.parse(hist[histI]);refresh();updUndo();}}
+function curIdx(){return Math.min(S.lines.length-1,Math.floor(cur/S.secPer));}
+function refresh(){
+ $("projName").textContent=S.proj;$("titleCard").textContent=S.title;$("titleInput").value=S.title;$("secPer").value=S.secPer;
+ const i=curIdx(),line=S.lines[i]||"";
+ $("lyricText").textContent=line;
+ $("scriptText").textContent=line.toLowerCase().split(" ").slice(0,3).join(" ")+"…";
+ $("curTime").textContent=fmt(cur);$("durTime").textContent=fmt(dur());
+ const tr=CATALOG[S.track];
+ if(!$("audio").dataset.upload){$("audioName").textContent=tr.t+" — "+tr.a;$("inspTrack").textContent=tr.t;$("inspLicence").textContent=tr.lic+" • "+tr.src;}
+ $("band").style.background=BLOCKS[S.block].g;
+ // timeline
+ const w=Math.max(60,S.secPer*pxPerSec);
+ $("audioClip").style.width=(dur()*pxPerSec)+"px";
+ let r="";for(let s=0;s<=dur();s+=5)r+='<span style="left:'+(26+s*pxPerSec)+'px">'+fmt(s)+"</span>";
+ $("ruler").innerHTML=r;$("ruler").style.width=(dur()*pxPerSec+40)+"px";
+ const st=$("sceneTrack");st.querySelectorAll(".sceneclip,.addclip").forEach(e=>e.remove());
+ S.lines.forEach((l,n)=>{const d=document.createElement("div");d.className="sceneclip"+(n===i?" active":"");
+  d.style.width=w+"px";d.innerHTML=(n+1)+". "+esc(l)+"<br>"+S.secPer+"s";
+  d.onclick=()=>{cur=n*S.secPer;refresh();};st.appendChild(d);});
+ const add=document.createElement("button");add.className="addclip";add.textContent="+";add.title="Add scene";
+ add.onclick=()=>{S.lines.push("NEW LYRIC LINE");pushHist();refresh();save();};st.appendChild(add);
+ drawWave();save();
+}
+function drawWave(){const c=$("wave"),x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);x.fillStyle="#fff";
+ for(let i=0;i<150;i++){const h=6+Math.abs(Math.sin(i*1.7))*26;x.fillRect(i*6,(38-h)/2,3,h);}}
+function petals(){const b=$("band");for(let i=0;i<14;i++){const p=document.createElement("div");p.className="petal";
+ p.style.left=(Math.random()*96)+"%";p.style.animationDuration=(4+Math.random()*5)+"s";p.style.animationDelay=(-Math.random()*6)+"s";b.appendChild(p);}}
+function togglePlay(){playing=!playing;$("playBtn").textContent=playing?"⏸":"▶";
+ if(playing){const a=$("audio");if(a.src)a.play().catch(()=>{});
+  timer=setInterval(()=>{cur+=0.1*speed;if(cur>=dur()){cur=0;togglePlay();}$("tlScroll").scrollLeft=Math.max(0,cur*pxPerSec-$("tlScroll").clientWidth/2+40);refresh();},100);}
+ else{clearInterval(timer);$("audio").pause();}}
+function setVol(v){$("volVal").textContent=v+"%";$("audio").volume=v/100;}
+function playTrimmed(){const a=$("audio");if(!a.src){alert("Upload your audio first (Audio tool), or pick a catalogue track to preview in the studio render.");return;}
+ a.currentTime=parseFloat($("trimStart").value)||0;a.play();const end=parseFloat($("trimEnd").value)||0;
+ if(end>a.currentTime)setTimeout(()=>a.pause(),(end-a.currentTime)*1000);}
+function setSecPer(v){S.secPer=Math.max(1,parseFloat(v)||4.7);refresh();}
+function setLyricSize(v){$("lyricText").style.fontSize="calc(clamp(22px,4.2vh,44px) * "+(v/100)+")";}
+function splitLine(){const i=curIdx(),words=S.lines[i].split(" ");if(words.length<2)return;
+ const h=Math.ceil(words.length/2);S.lines.splice(i,1,words.slice(0,h).join(" "),words.slice(h).join(" "));pushHist();refresh();renderPanel();}
+function dupLine(){S.lines.splice(curIdx()+1,0,S.lines[curIdx()]);pushHist();refresh();renderPanel();}
+function delLine(){if(S.lines.length<=1)return;S.lines.splice(curIdx(),1);cur=Math.min(cur,dur()-0.1);pushHist();refresh();renderPanel();}
+function toggleSnap(){snap=!snap;$("snapBtn").style.borderColor=snap?"#e91e8c":"";}
+function zoomTl(d){pxPerSec=Math.min(60,Math.max(10,pxPerSec+d*6));refresh();}
+function renameProject(){const n=prompt("Project name",S.proj);if(n){S.proj=n;refresh();}}
+function resetProject(){if(confirm("Start a new project? Lyrics reset to the default 9 lines.")){localStorage.removeItem("tls-v3");location.reload();}}
+function closePanel(){$("panel").classList.remove("open");}
+function openTool(t){tool=t;document.querySelectorAll("#bottomTools button").forEach(b=>b.classList.toggle("active",b.dataset.tool===t));
+ $("panel").classList.add("open");renderPanel();
+ $("doodle").style.display=(t==="doodles")?"block":"none";}
+function buildTools(){$("bottomTools").innerHTML=TOOLS.map(t=>'<button data-tool="'+t[0]+'" onclick="openTool(\''+t[0]+'\')"><span class="ic">'+t[1]+"</span>"+t[2]+"</button>").join("");}
+let mood="All",query="";
+function renderPanel(){const b=$("panelBody");
+ if(tool==="audio"){
+  const moods=["All","Devotional","Romantic","Lo-fi","Ambient","Saved"];
+  const list=CATALOG.map((tr,i)=>({tr,i})).filter(o=>(mood==="All"||o.tr.mood===mood||(mood==="Saved"&&S.saved.includes(o.i)))&&(o.tr.t+" "+o.tr.a).toLowerCase().includes(query.toLowerCase()));
+  b.innerHTML="<h2>Audio</h2><input id='search' placeholder='Search Tamil music' value='"+esc(query)+"' oninput='query=this.value;renderPanel();document.getElementById(\"search\").focus()'>"
+  +moods.map(m=>"<button class='chip"+(mood===m?" on":"")+"' onclick='mood=\""+m+"\";renderPanel()'>"+m+"</button>").join("")
+  +"<p><small>Free-licence Tamil catalogue, online. Film songs are not downloadable here — add them free from the Instagram/Edits music library when posting.</small></p>"
+  +(list.length?list.map(o=>"<div class='card trackrow'><div class='cover'>♪</div><div class='grow'><b>"+esc(o.tr.t)+"</b><small>"+esc(o.tr.a)+" • "+o.tr.mood+" • "+o.tr.dur+"<br>"+o.tr.lic+" • "+o.tr.src+"</small></div>"
+    +"<button onclick='toggleSave("+o.i+")'>"+(S.saved.includes(o.i)?"♥":"♡")+"</button>"
+    +"<button class='"+(S.track===o.i?"pink":"")+"' onclick='pickTrack("+o.i+")'>"+(S.track===o.i?"✓":"＋")+"</button></div>").join(""):"<p class='muted'>No tracks match.</p>")
+  +"<button class='pink' style='width:100%' onclick='document.getElementById(\"fileInput\").click()'>⬆ Import music / media</button>"
+  +"<p><small>Files stay on your device. Upload your own song, video or image to edit.</small></p>";
+ }else if(tool==="text"||tool==="captions"){
+  b.innerHTML="<h2>"+(tool==="text"?"Text":"Captions")+"</h2><p><small>One line = one scene. Edit transliterated lyrics; preview + timeline update live.</small></p>"
+  +"<textarea id='lyricsBox' rows='12'>"+esc(S.lines.join("\n"))+"</textarea>"
+  +"<button class='pink' onclick='applyLyrics()'>Apply lyrics</button> <button onclick='addLine()'>＋ Add line</button>"
+  +"<label>Auto-caption style</label><div class='seg'>"
+  +["Bold caps","Karaoke gold","Script sub-line"].map((s,i)=>"<button class='"+(i===0?"on":"")+"' onclick='this.parentNode.querySelectorAll(\"button\").forEach(x=>x.classList.remove(\"on\"));this.classList.add(\"on\")'>"+s+"</button>").join("")+"</div>";
+ }else if(tool==="voice"){
+  b.innerHTML="<h2>Voice</h2><p><small>Record a voiceover with your mic (permission needed), or upload audio in Audio tool.</small></p>"
+  +"<div class='seg'><button class='pink' id='recBtn' onclick='toggleRec()'>● Record</button></div>"
+  +"<p id='recStatus' class='muted'>Not recording.</p><audio id='voicePlay' controls style='width:100%'></audio>";
+ }else if(tool==="links"){
+  b.innerHTML="<h2>Links</h2><div class='card'><b>Studio</b><br><small>tamil-lyric-studio.vercel.app</small></div>"
+  +"<div class='card'><b>GitHub</b><br><small>github.com/gokulmaniraj2008-collab/tamil-lyric-studio</small></div>"
+  +"<div class='card'><b>Free music sources</b><br><small>Wikimedia Commons CC • Pixabay Music • Jamendo — licence shown per track in Audio.</small></div>"
+  +"<label>Add link sticker text</label><input id='linkText' placeholder='@gokul82192' oninput='document.querySelector(\".watermark\").textContent=this.value||\"GOKUL AI VIDEOS\"'>";
+ }else if(tool==="blocks"){
+  b.innerHTML="<h2>Blocks</h2><p><small>Scene templates for the centre band.</small></p><div class='grid2'>"
+  +BLOCKS.map((bl,i)=>"<div class='preset"+(S.block===i?" on":"")+"' style='background:"+bl.g+"' onclick='S.block="+i+";refresh();renderPanel()'>"+bl.n+"</div>").join("")+"</div>";
+ }else if(tool==="doodles"){
+  b.innerHTML="<h2>Doodles</h2><p><small>Draw on the preview with finger/mouse.</small></p>"
+  +"<label>Colour</label><input type='color' id='doodleColor' value='#e91e8c'>"
+  +"<label>Brush size</label><input type='range' id='doodleSize' min='2' max='24' value='6'>"
+  +"<button onclick='clearDoodle()'>Clear doodles</button>";
+ }else if(tool==="adjust"){
+  b.innerHTML="<h2>Adjust</h2>"
+  +"<label>Brightness</label><input type='range' min='50' max='150' value='100' oninput='adj()'>"
+  +"<label>Contrast</label><input type='range' min='50' max='150' value='100' oninput='adj()'>"
+  +"<label>Saturation</label><input type='range' min='0' max='200' value='100' oninput='adj()'>"
+  +"<label>Speed</label><div class='seg'>"+[0.5,1,1.5,2].map(s=>"<button class='"+(speed===s?"on":"")+"' onclick='speed="+s+";renderPanel()'>"+s+"×</button>").join("")+"</div>"
+  +"<label>Motion</label><div class='seg'><button onclick='setMotion(\"\")'>None</button><button onclick='setMotion(\"zoom\")'>Zoom in</button><button onclick='setMotion(\"pan\")'>Pan</button></div>"
+  +"<label>Looks</label><div class='grid2'>"
+  +[["Original","none"],["Warm Film","sepia(.4)"],["Golden Hour","sepia(.3) saturate(1.4)"],["Mono","grayscale(1)"],["Vivid","saturate(1.8)"],["Cool Mist","hue-rotate(20deg) saturate(.8)"]].map(l=>"<div class='preset' style='background:linear-gradient(160deg,#fbe3e8,#e8a7bd);filter:"+l[1]+"' onclick='setLook(\""+l[1]+"\")'>"+l[0]+"</div>").join("")+"</div>";
+ }
+}
+function toggleSave(i){const k=S.saved.indexOf(i);k>=0?S.saved.splice(k,1):S.saved.push(i);save();renderPanel();}
+function pickTrack(i){S.track=i;delete $("audio").dataset.upload;$("audio").removeAttribute("src");refresh();renderPanel();}
+function applyLyrics(){const v=$("lyricsBox").value.split("\n").map(s=>s.trim().toUpperCase()).filter(Boolean);
+ if(v.length){S.lines=v;cur=0;pushHist();refresh();}}
+function addLine(){S.lines.push("NEW LYRIC LINE");pushHist();refresh();renderPanel();}
+function setMotion(m){$("band").className="band "+m;}
+let look="none";
+function setLook(f){look=f;adj();}
+function adj(){const r=document.querySelectorAll("#panelBody input[type=range]");
+ const br=r[0]?r[0].value:100,ct=r[1]?r[1].value:100,sa=r[2]?r[2].value:100;
+ $("band").style.filter="brightness("+br+"%) contrast("+ct+"%) saturate("+sa+"%) "+(look==="none"?"":look);}
+async function toggleRec(){const st=$("recStatus");
+ if(mediaRec&&mediaRec.state==="recording"){mediaRec.stop();return;}
+ try{const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  chunks=[];mediaRec=new MediaRecorder(stream);
+  mediaRec.ondataavailable=e=>chunks.push(e.data);
+  mediaRec.onstop=()=>{stream.getTracks().forEach(t=>t.stop());
+   const url=URL.createObjectURL(new Blob(chunks,{type:mediaRec.mimeType}));
+   $("voicePlay").src=url;st.textContent="Recorded ✓ Play it below, or use as voiceover in render.";$("recBtn").textContent="● Record";};
+  mediaRec.start();st.textContent="Recording… tap again to stop.";$("recBtn").textContent="■ Stop";
+ }catch(e){st.textContent="Mic permission denied/unavailable — upload audio in Audio tool instead.";}}
+function clearDoodle(){const c=$("doodle");c.getContext("2d").clearRect(0,0,c.width,c.height);}
+function openExport(){const tr=CATALOG[S.track];
+ $("caption").value=(S.lines[0]||"").toLowerCase()+" ✨🌸\n#tamillyrics #lyricvideo #tamilsong\nMusic: "+tr.t+" — "+tr.a+" ("+tr.lic+", "+tr.src+")";
+ $("exportDlg").showModal();}
+function copyCaption(){navigator.clipboard&&navigator.clipboard.writeText($("caption").value);}
+function downloadJSON(){const blob=new Blob([JSON.stringify({project:S.proj,title:S.title,lines:S.lines,secPer:S.secPer,track:CATALOG[S.track],block:BLOCKS[S.block].n},null,2)],{type:"application/json"});
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="tamil-lyric-studio-project.json";a.click();}
+$("fileInput").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;
+ const url=URL.createObjectURL(f);
+ if(f.type.startsWith("audio")){$("audio").src=url;$("audio").dataset.upload="1";$("audioName").textContent=f.name;$("inspTrack").textContent=f.name;$("inspLicence").textContent="Your upload • stays on device";}
+ else if(f.type.startsWith("image")){$("band").style.background="url("+url+") center/cover";}
+ else if(f.type.startsWith("video")){alert("Video imported: "+f.name+" — use it as scene media in the HyperFrames render.");}
+ refresh();});
+(function doodleInit(){const c=$("doodle"),x=c.getContext("2d");let down=false;
+ const pos=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height];};
+ c.addEventListener("pointerdown",e=>{down=true;const[a,b]=pos(e);x.beginPath();x.moveTo(a,b);});
+ c.addEventListener("pointermove",e=>{if(!down)return;const[a,b]=pos(e);
+  x.strokeStyle=($("doodleColor")||{}).value||"#e91e8c";x.lineWidth=($("doodleSize")||{}).value||6;x.lineCap="round";x.lineTo(a,b);x.stroke();});
+ addEventListener("pointerup",()=>down=false);})();
+document.addEventListener("keydown",e=>{if(/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;
+ if(e.code==="Space"){e.preventDefault();togglePlay();}
+ else if(e.key==="s"||e.key==="S")splitLine();
+ else if(e.key==="f"||e.key==="F")$("preview").requestFullscreen&&$("preview").requestFullscreen();
+ else if((e.ctrlKey||e.metaKey)&&e.key==="z"){e.shiftKey?redo():undo();}});
+buildTools();petals();pushHist();openTool("audio");if(innerWidth<=760)closePanel();refresh();
+</script>
+</body></html>
