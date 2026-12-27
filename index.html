@@ -1,335 +1,86 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Tamil Lyric Studio — Video Editor</title>
-<meta name="description" content="Tamil lyric video studio — free-licence Tamil catalogue, upload, pro lyric editor for mobile and desktop.">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Anton&family=Great+Vibes&display=swap" rel="stylesheet">
-<style>
-:root{--bg:#08080c;--bg2:#0d0d13;--panel2:#171722;--glass:rgba(255,255,255,.045);--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);--text:#f5f5f8;--muted:#a7a7ba;--faint:#74748a;--pink:#ff2e88;--gold:#f5c86b;--green:#34d399;--grad:linear-gradient(135deg,#ff2e88,#e91e8c 45%,#8b5cf6);--r-sm:10px;--r:14px;--r-lg:20px;--r-xl:26px;--shadow:0 18px 50px rgba(0,0,0,.55);--shadow-sm:0 6px 20px rgba(0,0,0,.35);--ease:cubic-bezier(.22,1,.36,1)}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{height:100%}
-body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:14.5px;line-height:1.45;display:flex;flex-direction:column;overflow:hidden;-webkit-font-smoothing:antialiased}
-button,input,textarea,select{font:inherit;color:var(--text)}
-button{cursor:pointer;border:1px solid var(--line);background:var(--panel2);border-radius:var(--r-sm);padding:9px 14px;font-weight:600;transition:all .18s var(--ease)}
-button:hover{border-color:var(--line2);background:#1d1d2b;transform:translateY(-1px)}button:active{transform:scale(.98)}
-button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
-button.primary{background:var(--grad);border:0;box-shadow:0 8px 24px rgba(233,30,140,.35)}button.primary:hover{filter:brightness(1.08)}
-input,textarea,select{width:100%;padding:11px 13px;margin:6px 0 12px;border-radius:var(--r-sm);border:1px solid var(--line);background:rgba(255,255,255,.04);transition:border-color .18s}
-input:focus,textarea:focus{border-color:rgba(255,46,136,.6);outline:none;box-shadow:0 0 0 3px rgba(255,46,136,.15)}
-label{font-size:12px;font-weight:700;letter-spacing:.05em;color:var(--muted);display:block;margin-top:12px;text-transform:uppercase}
-small,.muted{color:var(--muted);font-size:12.5px;line-height:1.55}a{color:#ff8fc7;text-decoration:none}
-::-webkit-scrollbar{height:6px;width:6px}::-webkit-scrollbar-thumb{background:#2c2c3c;border-radius:99px}::-webkit-scrollbar-track{background:transparent}
-svg.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
-.topbar{flex:0 0 58px;display:flex;align-items:center;gap:10px;padding:0 14px;background:rgba(13,13,19,.92);backdrop-filter:blur(14px);border-bottom:1px solid var(--line);z-index:30}
-.logo{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.02em}
-.logo-mark{width:32px;height:32px;border-radius:10px;background:var(--grad);display:grid;place-items:center;box-shadow:0 6px 18px rgba(233,30,140,.4)}
-.logo-mark svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round}
-.proj{border:0;background:transparent;font-size:15px;font-weight:600;display:flex;gap:6px;align-items:center;padding:8px;border-radius:10px}
-.proj:hover{background:var(--glass);transform:none}.proj .chev{color:var(--faint);font-size:11px}.spacer{flex:1}
-.saved{display:flex;align-items:center;gap:6px;color:var(--green);font-size:12px;font-weight:600}
-.saved i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
-.hd{font-weight:800;font-size:12px;letter-spacing:.08em;padding:5px 9px;border:1px solid var(--line2);border-radius:8px;color:var(--muted)}
-.exportbtn{background:#fff;color:#0a0a0e;border:0;border-radius:12px;padding:10px 22px;font-weight:800;font-size:15px;box-shadow:0 8px 24px rgba(255,255,255,.18)}
-.iconbtn{border:0;background:transparent;padding:9px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
-.iconbtn:hover{background:var(--glass);color:#fff;transform:none}
-.workspace{flex:1;display:grid;grid-template-columns:348px 1fr 296px;min-height:0}
-.panel{background:var(--bg2);border-right:1px solid var(--line);padding:18px;overflow-y:auto}
-.panel h2,.inspector h2{margin:0 0 4px;font-size:17px;font-weight:800;letter-spacing:-.02em}
-.panel .sub,.inspector .sub{color:var(--muted);font-size:12.5px;margin:0 0 16px}
-.inspector{background:var(--bg2);border-left:1px solid var(--line);padding:18px;overflow-y:auto}
-.sheet-handle{display:none}
-.stage{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;padding:16px 12px 8px;gap:10px;background:radial-gradient(900px 520px at 50% -10%,rgba(233,30,140,.16),transparent 60%),radial-gradient(700px 500px at 85% 110%,rgba(139,92,246,.14),transparent 60%),#07070b;overflow:hidden}
-.stage::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1px);background-size:26px 26px;mask-image:radial-gradient(70% 60% at 50% 45%,#000,transparent);pointer-events:none}
-.preview{container-type:inline-size;position:relative;height:100%;max-height:calc(100vh - 360px);aspect-ratio:9/16;max-width:94vw;background:#000;border-radius:22px;overflow:hidden;flex:0 1 auto;box-shadow:var(--shadow),0 0 0 1px rgba(255,255,255,.1),0 0 70px rgba(233,30,140,.16);z-index:1}
-.band{position:absolute;left:0;right:0;top:23.5%;height:39%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:5%;overflow:hidden;background:linear-gradient(165deg,#fff7e8,#fde8ec 48%,#f9cfdc 78%,#f3b8cd)}
-.band::before{content:"";position:absolute;inset:0;background:radial-gradient(420px 220px at 82% 8%,rgba(255,150,180,.55),transparent 60%),radial-gradient(360px 200px at 8% 95%,rgba(245,200,107,.4),transparent 60%)}
-.band.zoom{animation:zoom 5s ease-in-out infinite alternate}.band.pan{animation:pan 5s ease-in-out infinite alternate}
-@keyframes zoom{from{transform:scale(1)}to{transform:scale(1.07)}}@keyframes pan{from{transform:translateX(-1.5%) scale(1.05)}to{transform:translateX(1.5%) scale(1.05)}}
-.titlecard{position:absolute;top:7%;left:0;right:0;text-align:center;z-index:3}
-.titlecard b{display:block;font-family:Anton,sans-serif;font-weight:400;letter-spacing:.22em;font-size:6.2cqw;color:#fff;text-shadow:0 2px 18px rgba(255,46,136,.6)}
-.titlecard span{font-family:"Great Vibes",cursive;font-size:8cqw;color:#ffb3d1}
-.lyric{position:relative;z-index:2;font-family:Anton,sans-serif;font-weight:400;text-transform:uppercase;line-height:1.08;color:#fff;font-size:11.5cqw;text-shadow:3px 3px 0 rgba(160,60,90,.55),0 10px 34px rgba(120,20,60,.35);animation:pop .55s var(--ease)}
-@keyframes pop{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
-.script{position:relative;z-index:2;font-family:"Great Vibes",cursive;font-size:9cqw;color:#d81b74;margin-top:6px}
-.watermark{position:absolute;bottom:4.5%;left:0;right:0;text-align:center;font-size:10px;font-weight:800;letter-spacing:.34em;color:rgba(245,200,107,.92);z-index:3}
-.petal{position:absolute;top:-4%;border-radius:80% 0 80% 0;background:linear-gradient(135deg,#ffc2d6,#ff7eb0);opacity:.85;animation:fall linear infinite;z-index:2;pointer-events:none}
-@keyframes fall{to{transform:translateY(1150%) rotate(320deg)}}
-#doodle{position:absolute;inset:0;z-index:4;touch-action:none;display:none}
-.transport{display:flex;align-items:center;gap:12px;z-index:1}
-.playbtn{width:52px;height:52px;border-radius:50%;border:0;background:#fff;color:#0a0a0e;display:grid;place-items:center;box-shadow:0 10px 28px rgba(255,255,255,.22)}
-.playbtn svg{width:22px;height:22px;fill:#0a0a0e}
-.time{font-variant-numeric:tabular-nums;font-weight:700;font-size:14px;text-align:center;min-width:64px}
-.time span{display:block;color:var(--faint);font-weight:500;font-size:12px}
-.search{position:relative}.search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:17px;height:17px;color:var(--faint)}
-.search input{padding-left:38px;border-radius:12px;background:rgba(255,255,255,.05)}
-.chips{display:flex;gap:7px;flex-wrap:wrap;margin:2px 0 14px}
-.chip{padding:7px 13px;border-radius:99px;font-size:12.5px;background:var(--glass)}
-.chip.on{background:var(--grad);border-color:transparent;box-shadow:0 6px 18px rgba(233,30,140,.35)}
-.track{display:flex;gap:12px;align-items:center;padding:11px;border:1px solid var(--line);border-radius:var(--r);background:var(--glass);margin-bottom:9px;transition:all .18s var(--ease);cursor:pointer}
-.track:hover{border-color:var(--line2);background:rgba(255,255,255,.07);transform:translateY(-1px)}
-.track.on{border-color:rgba(255,46,136,.65);box-shadow:0 0 0 1px rgba(255,46,136,.5),0 10px 26px rgba(233,30,140,.18)}
-.cover{width:52px;height:52px;border-radius:13px;flex:0 0 auto;display:grid;place-items:center;box-shadow:var(--shadow-sm)}
-.cover svg{width:20px;height:20px;stroke:#fff;fill:#fff}
-.track .meta{flex:1;min-width:0}.track b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.track small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lic{display:inline-block;white-space:nowrap;margin-top:4px;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(52,211,153,.14);color:#6ee7b7}
-.heart{border:0;background:transparent;color:var(--faint);padding:7px;border-radius:50%}
-.heart.on{color:var(--pink)}.heart.on svg{fill:var(--pink)}
-.note{border:1px dashed rgba(245,200,107,.4);background:rgba(245,200,107,.07);border-radius:var(--r);padding:12px 14px;font-size:12.5px;color:#f3ddae;line-height:1.55;margin-top:14px}
-.drop{border:1.5px dashed var(--line2);border-radius:var(--r-lg);padding:26px 16px;text-align:center;color:var(--muted)}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.card{border:1px solid var(--line);border-radius:var(--r);padding:12px;background:var(--glass);cursor:pointer;transition:all .18s var(--ease);text-align:left;width:100%}
-.card:hover{transform:translateY(-2px);border-color:var(--line2)}
-.card.on{border-color:rgba(255,46,136,.65);box-shadow:0 0 0 1px rgba(255,46,136,.5)}
-.thumb{height:64px;border-radius:10px;margin-bottom:9px}
-.seg{display:flex;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px;margin-top:6px}
-.seg button{flex:1;border:0;background:transparent;padding:8px 4px;border-radius:9px;font-size:13px;color:var(--muted)}
-.seg button.on{background:#fff;color:#0a0a0e;box-shadow:var(--shadow-sm)}
-input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:26px;background:transparent;margin:2px 0 8px;padding:0;border:0}
-input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:99px;background:linear-gradient(90deg,var(--pink) var(--fill,50%),#2b2b3a var(--fill,50%))}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;margin-top:-6.5px;box-shadow:0 3px 10px rgba(0,0,0,.5);cursor:pointer}
-input[type=range]::-moz-range-track{height:5px;border-radius:99px;background:#2b2b3a}
-input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:#fff}
-.row{display:flex;gap:9px;align-items:center}.row>*{flex:1}
-.val{font-size:11px;font-weight:700;background:rgba(255,255,255,.07);padding:2px 8px;border-radius:99px;font-variant-numeric:tabular-nums;text-transform:none;letter-spacing:0}
-.timelinewrap{flex:0 0 auto;background:rgba(11,11,16,.97);border-top:1px solid var(--line);padding:8px 14px 10px;z-index:20}
-.tl-tools{display:flex;gap:6px;align-items:center;margin-bottom:7px;overflow-x:auto;scrollbar-width:none}
-.tl-tools::-webkit-scrollbar{display:none}
-.tl-tools button{padding:7px 12px;font-size:12.5px;border-radius:9px;white-space:nowrap;display:flex;gap:6px;align-items:center}
-.tl-tools button svg{width:15px;height:15px}
-.tl-scroll{overflow-x:auto;position:relative}
-.tl-inner{position:relative;min-width:100%}
-.ruler{position:relative;height:18px;color:var(--faint);font-size:10.5px;font-variant-numeric:tabular-nums}
-.ruler span{position:absolute;transform:translateX(-50%)}
-.ruler span::after{content:"";position:absolute;left:50%;top:13px;width:1px;height:5px;background:#34344a}
-.audiotrack{position:relative;height:40px;border-radius:11px;background:linear-gradient(90deg,#c2187a,#e91e8c 55%,#ff2e88);overflow:hidden;display:flex;align-items:center;padding:0 14px;box-shadow:0 8px 22px rgba(233,30,140,.28);margin-bottom:7px}
-.wave{position:absolute;inset:0;display:flex;align-items:center;gap:2.5px;padding:0 8px;opacity:.45}
-.wave i{flex:1;background:#fff;border-radius:99px;min-width:2px}
-.audiotrack b{position:relative;z-index:1;font-size:13px;text-shadow:0 1px 8px rgba(0,0,0,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.clips{display:flex;gap:5px}
-.clip{position:relative;height:56px;border-radius:11px;overflow:hidden;cursor:pointer;border:2px solid transparent;transition:all .18s var(--ease);flex:0 0 auto}
-.clip:hover{transform:translateY(-2px)}.clip.on{border-color:#fff;box-shadow:0 8px 22px rgba(0,0,0,.5)}
-.clip .cap{position:absolute;left:0;right:0;bottom:0;padding:12px 8px 5px;background:linear-gradient(transparent,rgba(0,0,0,.78));font-size:10.5px;font-weight:700;line-height:1.25;color:#fff}
-.clip .cap small{display:block;color:rgba(255,255,255,.75);font-weight:500;font-size:10px}
-.clip .num{position:absolute;top:5px;left:6px;background:rgba(0,0,0,.55);font-size:10px;font-weight:800;padding:2px 7px;border-radius:99px;color:#fff}
-.addclip{height:56px;width:56px;flex:0 0 auto;border-radius:11px;background:#fff;color:#0a0a0e;font-size:26px;border:0;display:grid;place-items:center}
-.playhead{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 12px rgba(255,255,255,.9),0 0 26px rgba(255,46,136,.7);z-index:5;pointer-events:none}
-.playhead::before{content:"";position:absolute;top:-1px;left:50%;transform:translateX(-50%);width:13px;height:13px;border-radius:50%;background:#fff}
-.tools{flex:0 0 auto;display:flex;gap:2px;overflow-x:auto;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:rgba(10,10,14,.97);border-top:1px solid var(--line);scrollbar-width:none;z-index:25}
-.tools::-webkit-scrollbar{display:none}
-.tool{flex:1 0 74px;border:0;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:5px;padding:9px 4px;border-radius:14px;font-size:12px;font-weight:600}
-.tool svg{width:23px;height:23px}.tool:hover{background:var(--glass);color:#fff;transform:none}
-.tool.on{color:#fff;background:linear-gradient(180deg,rgba(255,46,136,.22),rgba(255,46,136,.07));box-shadow:inset 0 0 0 1px rgba(255,46,136,.4)}
-.tool.on svg{color:var(--pink)}
-dialog{border:1px solid var(--line2);background:#14141e;color:var(--text);border-radius:var(--r-xl);padding:24px;width:min(520px,92vw);box-shadow:var(--shadow)}
-dialog::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(6px)}dialog h3{margin:0 0 6px;font-size:19px}
-.toast{position:fixed;left:50%;bottom:104px;transform:translate(-50%,16px);background:#fff;color:#0a0a0e;font-weight:700;font-size:13.5px;padding:11px 20px;border-radius:99px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:all .3s var(--ease);z-index:99}
-.toast.show{opacity:1;transform:translate(-50%,0)}.hidden{display:none!important}
-@media(max-width:1100px){.workspace{grid-template-columns:320px 1fr}.inspector{position:fixed;top:58px;right:0;bottom:0;width:min(320px,88vw);z-index:40;transform:translateX(105%);transition:transform .32s var(--ease);box-shadow:var(--shadow)}.inspector.open{transform:none}}
-@media(max-width:760px){.logo span,.saved,.hd{display:none}.workspace{grid-template-columns:1fr}
-.panel{position:fixed;left:0;right:0;bottom:0;max-height:62vh;z-index:45;border:0;border-top:1px solid var(--line2);border-radius:24px 24px 0 0;transform:translateY(105%);transition:transform .36s var(--ease);box-shadow:var(--shadow);padding:10px 18px 26px}
-.panel.open{transform:none}.sheet-handle{display:block;width:44px;height:5px;border-radius:99px;background:#3a3a4e;margin:2px auto 14px}
-.preview{max-height:calc(100vh - 380px)}.tool{flex-basis:66px}.topbar{flex-basis:54px}}
-@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
-</style></head>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111114">
+<title>Tamil Lyric Studio • Video editor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff2e7e'/%3E%3Cpath d='M7 20v-8M12 24V8M17 20v-8M22 24V8M27 20v-8' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="studio.css">
+</head>
 <body>
-<header class="topbar">
-<button class="iconbtn" id="closeBtn" aria-label="Close panels"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-<div class="logo"><span class="logo-mark"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></span><span>Tamil Lyric Studio</span></div>
-<button class="proj" id="projBtn">New project <span class="chev">▾</span></button>
-<div class="spacer"></div>
-<div class="saved"><i></i><span id="saveState">Saved</span></div>
-<button class="iconbtn" id="searchBtn" aria-label="Search music"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
-<span class="hd">HD</span><button class="exportbtn" id="exportBtn">Export</button>
+<div id="studio">
+<header class="top">
+ <div class="wordmark"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff2e7e'/%3E%3Cpath d='M7 20v-8M12 24V8M17 20v-8M22 24V8M27 20v-8' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E"><span>Tamil Lyric<span class="brandtail"> Studio</span></span></div>
+ <span class="vr"></span>
+ <button class="project" data-act="project" title="Project options"><span id="projectName">Nee Adhikaalai – Lyric Template</span><i data-icon="down"></i></button>
+ <div class="spacer"></div>
+ <div class="history">
+ <button data-act="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><i data-icon="undo"></i></button>
+ <button data-act="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><i data-icon="redo"></i></button>
+ </div>
+ <span class="vr hideMobile"></span>
+ <button class="import button" data-act="import" aria-label="Import files"><i data-icon="upload"></i><span>Import</span></button>
+ <button class="button primary" data-act="export"><i data-icon="export"></i>Export</button>
 </header>
-<main class="workspace">
-<aside class="panel" id="panel"><span class="sheet-handle"></span><div id="panelBody"></div></aside>
-<section class="stage">
-<div class="preview" id="preview">
-<div class="titlecard"><b id="titleMain">THEETHIRIYAAI</b><span id="titleSub">lyric video</span></div>
-<div class="band" id="band"><div class="lyric" id="lyricText">NEE ADHIKAALAI KEETRIN OLIYAA</div><div class="script" id="scriptText">nee adhikaalai</div></div>
-<canvas id="doodle"></canvas><div class="watermark" id="watermark">GOKUL AI VIDEOS</div>
-</div>
-<div class="transport">
-<button class="iconbtn" id="prevBtn" aria-label="Previous scene"><svg class="ic" viewBox="0 0 24 24"><path d="M6 5v14M18 5l-9 7 9 7z"/></svg></button>
-<button class="playbtn" id="playBtn" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="playIcon"><path d="M7 4l13 8-13 8z"/></svg></button>
-<button class="iconbtn" id="nextBtn" aria-label="Next scene"><svg class="ic" viewBox="0 0 24 24"><path d="M18 5v14M6 5l9 7-9 7z"/></svg></button>
-<div class="time"><span id="curTime" style="display:inline;color:var(--text);font-size:14px;font-weight:700">00:00</span><span id="totTime">00:40</span></div>
-<button class="iconbtn" id="undoBtn" aria-label="Undo"><svg class="ic" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h9a7 7 0 017 7v1"/></svg></button>
-<button class="iconbtn" id="redoBtn" aria-label="Redo"><svg class="ic" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9h-9a7 7 0 00-7 7v1"/></svg></button>
-<button class="iconbtn" id="fsBtn" aria-label="Fullscreen"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-</div></section>
-<aside class="inspector" id="inspector"><h2>Inspector</h2><p class="sub">Audio mix, scene timing and lyric style.</p><div id="inspBody"></div></aside>
+<nav id="rail" aria-label="Editor tools"></nav>
+<aside class="library" id="library" aria-label="Editing tools">
+ <div class="panelhead"><h2 id="toolsTitle">Music</h2><div class="spacer"></div><div id="panelActions"></div><button class="sheetClose iconBtn" data-act="closepanel" aria-label="Close panel"><i data-icon="close"></i></button></div>
+ <div id="tools"></div>
+</aside>
+<main class="workspace" id="workspace">
+ <section class="stage" id="stage">
+  <div class="ambient"></div>
+  <button class="float left" data-act="ratio" title="Set aspect ratio"><i data-icon="ratio"></i><span id="ratioLabel">9:16</span><i data-icon="down"></i></button>
+  <button class="float right" data-act="expand" title="Expand preview (F)" aria-label="Expand preview"><i data-icon="expand"></i></button>
+  <div id="picture"><canvas id="preview" width="540" height="960" role="img" aria-label="Video preview. Click to play or pause."></canvas><div id="loading"><span></span></div></div>
+  <div class="empty" id="empty" hidden><i data-icon="film"></i><h2>Start your edit</h2><button class="primary button" data-act="pickvideo">Choose video or photos</button><button data-act="demo" class="link">Open lyric template</button></div>
+ </section>
+ <div class="transport">
+  <div class="readout"><span id="elapsed">00:00.0</span><span class="slash">/</span><span id="duration">00:30.0</span></div>
+  <div class="controls"><button data-act="previous" title="Previous cut" aria-label="Previous cut"><i data-icon="previous"></i></button>
+  <button id="togglePlay" data-act="play" title="Play (Space)" aria-label="Play"><i data-icon="play"></i></button>
+  <button data-act="next" title="Next cut" aria-label="Next cut"><i data-icon="next"></i></button></div>
+  <div class="aux"><button data-act="loop" title="Loop playback" aria-label="Loop playback"><i data-icon="loop"></i></button><button data-act="mute" title="Mute preview" aria-label="Mute preview"><i data-icon="volume"></i></button></div>
+ </div>
 </main>
-<section class="timelinewrap">
-<div class="tl-tools">
-<button id="splitBtn"><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8L20 19M8.5 16L20 5"/></svg>Split</button>
-<button id="dupBtn"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/></svg>Duplicate</button>
-<button id="delBtn"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Delete</button>
-<button id="addTextBtn"><svg class="ic" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg>Add text</button>
-<div class="spacer"></div><button id="snapBtn">Snap: on</button><button id="zoomOut">−</button><button id="zoomIn">+</button><button id="inspBtn">Inspector</button>
-</div>
-<div class="tl-scroll"><div class="tl-inner" id="tlInner"><div class="ruler" id="ruler"></div>
-<div class="audiotrack"><div class="wave" id="wave"></div><b id="audioName">Kurai Ondum Illai</b></div>
-<div class="clips" id="clips"></div><div class="playhead" id="playhead"></div></div></div>
+<aside id="inspector" class="inspector"></aside>
+<section class="timeline" id="timeline" aria-label="Timeline">
+ <div class="tlbar">
+ <button data-act="split" title="Split clip (S)"><i data-icon="split"></i>Split</button>
+ <button data-act="duplicate" title="Duplicate clip"><i data-icon="duplicate"></i><span>Duplicate</span></button>
+ <button data-act="delete" title="Remove selection" aria-label="Remove selection"><i data-icon="trash"></i><span>Delete</span></button>
+ <span class="vr"></span>
+ <button data-act="addtext" title="Add text overlay"><i data-icon="text"></i><span>Add text</span></button>
+ <div class="spacer"></div>
+ <button data-act="snap" title="Snap to cuts" aria-label="Snap to cuts"><i data-icon="magnet"></i></button>
+ <span class="vr"></span>
+ <button data-act="smaller" aria-label="Zoom out"><i data-icon="minus"></i></button>
+ <input type="range" min="1" max="6" step=".1" id="zoom" aria-label="Timeline zoom" value="1">
+ <button data-act="larger" aria-label="Zoom in"><i data-icon="plus"></i></button>
+ <button data-act="fit" title="Fit timeline" aria-label="Fit timeline"><i data-icon="fit"></i></button>
+ </div>
+ <div id="tracks">
+  <div class="tracklabels">
+   <div class="blank"></div>
+   <button class="labelVideo" data-act="videoaudio" title="Clip sound" aria-label="Clip sound"><i data-icon="film"></i></button>
+   <button class="labelSound" data-act="mix" title="Soundtrack settings" aria-label="Soundtrack settings"><i data-icon="music"></i></button>
+   <button class="labelText" data-act="texttab" title="Text layers" aria-label="Text layers"><i data-icon="text"></i></button>
+  </div>
+  <div id="scroller"><div id="strip">
+   <div id="ruler"></div><div id="film"></div><div id="wave"></div><div id="titles"></div>
+   <div id="playhead" tabindex="0" role="slider" aria-label="Playhead" aria-valuemin="0"><em></em></div>
+  </div></div>
+  <button class="moreClip" data-act="pickvideo" title="Add video or photo" aria-label="Add video or photo"><i data-icon="plus"></i></button>
+ </div>
 </section>
-<nav class="tools" id="tools"></nav>
-<input type="file" id="fileInput" accept="audio/*,video/*,image/*" class="hidden"><audio id="audioEl" preload="metadata"></audio>
-<dialog id="exportDlg"><h3>Export lyric video</h3><p class="muted">Caption ready to post. Render final MP4 with the HyperFrames template (1080×1920, −14 LUFS), or add a film song free from the Instagram / Edits music library.</p>
-<label>Caption</label><textarea id="captionOut" rows="4"></textarea>
-<div class="row"><button class="primary" id="copyCaption">Copy caption</button><button id="dlProject">Download project</button><button id="closeDlg">Close</button></div></dialog>
-<div class="toast" id="toast"></div>
-<script>
-const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const ICONS={audio:'<svg class="ic" viewBox="0 0 24 24"><path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/></svg>',text:'<svg class="ic" viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></svg>',voice:'<svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>',links:'<svg class="ic" viewBox="0 0 24 24"><path d="M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1.5 1.5M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7L12.5 18.5"/></svg>',captions:'<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 12h4M13 12h4M7 16h7"/></svg>',blocks:'<svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',doodles:'<svg class="ic" viewBox="0 0 24 24"><path d="M4 18c4-9 7 3 10-5 2-5 4-6 6-5"/><path d="M4 21h16"/></svg>',adjust:'<svg class="ic" viewBox="0 0 24 24"><path d="M5 7h9M18 7h1M5 12h3M12 12h7M5 17h11M20 17h-1"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/></svg>',heart:'<svg class="ic" viewBox="0 0 24 24"><path d="M12 20.5C6 16.5 3 13.3 3 9.8A4.8 4.8 0 0112 6a4.8 4.8 0 019 3.8c0 3.5-3 6.7-9 10.7z"/></svg>',play:'<svg class="ic" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>',search:'<svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>'};
-const TRACKS=[
-{name:"Kurai Ondum Illai",artist:"M.S. Subbulakshmi",mood:"Devotional",dur:"0:26",lic:"CC BY 3.0",src:"Wikimedia Commons",g:"linear-gradient(135deg,#f59e0b,#ef4444)"},
-{name:"Nagumomu",artist:"M.S. Subbulakshmi",mood:"Devotional",dur:"3:12",lic:"CC BY 3.0",src:"Wikimedia Commons",g:"linear-gradient(135deg,#8b5cf6,#ec4899)"},
-{name:"Bhaja Govindam",artist:"M.S. Subbulakshmi",mood:"Devotional",dur:"4:05",lic:"CC BY 3.0",src:"Wikimedia Commons",g:"linear-gradient(135deg,#0ea5e9,#6366f1)"},
-{name:"Murugan Songs",artist:"Saregama Carnatic",mood:"Devotional",dur:"3:40",lic:"CC BY 3.0",src:"Wikimedia Commons",g:"linear-gradient(135deg,#22c55e,#0d9488)"},
-{name:"Romantic Piano Rain",artist:"Pixabay Music",mood:"Romantic",dur:"2:18",lic:"Pixabay licence",src:"Pixabay",g:"linear-gradient(135deg,#ff2e88,#f97316)"},
-{name:"Indian Flute Morning",artist:"Pixabay Music",mood:"Romantic",dur:"1:54",lic:"Pixabay licence",src:"Pixabay",g:"linear-gradient(135deg,#facc15,#fb7185)"},
-{name:"Tamil Indie Love",artist:"Jamendo artist",mood:"Romantic",dur:"3:02",lic:"CC — check track",src:"Jamendo",g:"linear-gradient(135deg,#06b6d4,#8b5cf6)"},
-{name:"Cinematic Strings",artist:"Jamendo artist",mood:"Cinematic",dur:"2:47",lic:"CC — check track",src:"Jamendo",g:"linear-gradient(135deg,#334155,#0f172a)"}];
-const SCENE_G=["linear-gradient(150deg,#fde8ec,#f9a8c0)","linear-gradient(150deg,#fff3d6,#fbbf24)","linear-gradient(150deg,#e0e7ff,#a5b4fc)","linear-gradient(150deg,#dcfce7,#86efac)","linear-gradient(150deg,#ffe4e6,#fda4af)","linear-gradient(150deg,#fef9c3,#fde047)","linear-gradient(150deg,#e0f2fe,#7dd3fc)","linear-gradient(150deg,#fae8ff,#e879f9)","linear-gradient(150deg,#ffedd5,#fdba74)"];
-let state={tool:"audio",track:0,saved:[],filter:"All",query:"",lines:["NEE ADHIKAALAI KEETRIN OLIYAA","MENPESUM KAATRIN MOZHIYAA","KANNAALE ENNAI KOTHTHI","AZHAGAAKKUM AASAI OLIYAA","NEE THARAI VEEZHNTHA VINMEEN THUGALAA","VENNILAAVIN KADAISI MAGALAA","PADAITHAVANIN PERUMAI PESUM","NEEDHAAN AVAN PUGAZHAA","THEETHIRIYAAI AANEN UNDHAN ANBILE"],sec:4.45,scene:0,playing:false,t:0,zoom:1,snap:true,volume:80,trimS:0,trimE:40,fadeIn:.3,fadeOut:1,lyricSize:46,scriptColor:"#d81b74",title:"THEETHIRIYAAI",subtitle:"lyric video",watermark:"GOKUL AI VIDEOS",bright:100,contrast:100,sat:100,speed:1,motion:"zoom",look:"Original",block:0,uploaded:null};
-try{const s=JSON.parse(localStorage.getItem("tls-v4")||"null");if(s)state={...state,...s,playing:false,t:0}}catch(e){}
-let history=[],future=[],timer=null,recorder=null,chunks=[];
-const total=()=>+(state.lines.length*state.sec).toFixed(1);
-const fmt=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(Math.floor(s%60)).padStart(2,"0");
-function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2200)}
-function save(){$("#saveState").textContent="Saving…";localStorage.setItem("tls-v4",JSON.stringify({...state,playing:false,uploaded:null}));setTimeout(()=>$("#saveState").textContent="Saved",350)}
-function pushHist(){history.push(JSON.stringify(state.lines));if(history.length>40)history.shift();future=[]}
-function setScene(i,seek=true){state.scene=Math.max(0,Math.min(state.lines.length-1,i));if(seek)state.t=state.scene*state.sec;renderPreview();renderTimeline()}
-function renderPreview(){const line=state.lines[state.scene]||"";const lt=$("#lyricText");lt.textContent=line;lt.style.fontSize=(state.lyricSize/4)+"cqw";lt.style.animation="none";void lt.offsetWidth;lt.style.animation="";
-$("#scriptText").textContent=line.toLowerCase().split(" ").slice(0,3).join(" ");$("#scriptText").style.color=state.scriptColor;
-$("#titleMain").textContent=state.title;$("#titleSub").textContent=state.subtitle;$("#watermark").textContent=state.watermark;
-const band=$("#band");band.className="band"+(state.motion==="zoom"?" zoom":state.motion==="pan"?" pan":"");
-band.style.filter=`brightness(${state.bright}%) contrast(${state.contrast}%) saturate(${state.sat}%)`;
-if(!band.dataset.img)band.style.background=SCENE_G[(state.scene+state.block)%SCENE_G.length];
-$("#curTime").textContent=fmt(state.t);$("#totTime").textContent=fmt(total());
-$("#playIcon").innerHTML=state.playing?'<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>':'<path d="M7 4l13 8-13 8z"/>'}
-function renderTimeline(){const w=Math.max(560,total()*26*state.zoom);$("#tlInner").style.width=w+"px";
-$("#ruler").innerHTML=Array.from({length:Math.floor(total()/5)+1},(_,i)=>`<span style="left:${i*5/total()*100}%">${fmt(i*5)}</span>`).join("");
-$("#wave").innerHTML=Array.from({length:90},(_,i)=>`<i style="height:${18+Math.abs(Math.sin(i*1.7))*62}%"></i>`).join("");
-$("#audioName").textContent=state.uploaded||(TRACKS[state.track].name+" — "+TRACKS[state.track].artist);
-$("#clips").innerHTML=state.lines.map((l,i)=>`<div class="clip ${i===state.scene?"on":""}" data-i="${i}" style="width:${state.sec*26*state.zoom-5}px;background:${SCENE_G[(i+state.block)%SCENE_G.length]}"><span class="num">${i+1}</span><div class="cap">${l}<small>${state.sec.toFixed(1)}s</small></div></div>`).join("")+'<button class="addclip" id="addClip" aria-label="Add scene">+</button>';
-$$(".clip").forEach(c=>c.onclick=()=>setScene(+c.dataset.i));
-$("#addClip").onclick=()=>{pushHist();state.lines.push("NEW LYRIC LINE");setScene(state.lines.length-1);save();toast("Scene added")};
-$("#playhead").style.left=(state.t/total()*100)+"%"}
-const TOOLS=[["audio","Audio"],["text","Text"],["voice","Voice"],["links","Links"],["captions","Captions"],["blocks","Blocks"],["doodles","Doodles"],["adjust","Adjust"]];
-function renderTools(){$("#tools").innerHTML=TOOLS.map(([k,l])=>`<button class="tool ${state.tool===k?"on":""}" data-tool="${k}">${ICONS[k]}${l}</button>`).join("");
-$$(".tool").forEach(b=>b.onclick=()=>{state.tool=b.dataset.tool;renderTools();renderPanel();$("#panel").classList.add("open")})}
-function slider(id,label,min,max,val,unit=""){return `<label>${label} <span class="val">${val}${unit}</span></label><input type="range" id="${id}" min="${min}" max="${max}" step="any" value="${val}">`}
-function bindSlider(id,key,unit,cb){const el=$("#"+id);if(!el)return;const paint=()=>el.style.setProperty("--fill",((el.value-el.min)/(el.max-el.min)*100)+"%");paint();
-el.oninput=()=>{state[key]=+el.value;paint();const v=el.previousElementSibling&&el.previousElementSibling.querySelector(".val");if(v)v.textContent=el.value+unit;cb&&cb();save()}}
-function renderPanel(){const p=$("#panelBody"),t=state.tool;
-if(t==="audio"){const list=TRACKS.map((x,i)=>({...x,i})).filter(x=>(state.filter==="All"||x.mood===state.filter||(state.filter==="Saved"&&state.saved.includes(x.i)))&&(x.name+" "+x.artist).toLowerCase().includes(state.query.toLowerCase()));
-p.innerHTML=`<h2>Music</h2><p class="sub">Free-licence Tamil catalogue, online. Licence shown on every track.</p>
-<div class="search">${ICONS.search}<input id="q" placeholder="Search music" value="${state.query}"></div>
-<div class="chips">${["All","Devotional","Romantic","Cinematic","Saved"].map(f=>`<button class="chip ${state.filter===f?"on":""}" data-f="${f}">${f}</button>`).join("")}</div>
-${list.length?list.map(x=>`<div class="track ${state.track===x.i&&!state.uploaded?"on":""}" data-i="${x.i}"><div class="cover" style="background:${x.g}">${ICONS.play}</div><div class="meta"><b>${x.name}</b><small>${x.artist} • ${x.mood} • ${x.dur}</small><span class="lic">${x.lic} • ${x.src}</span></div><button class="heart ${state.saved.includes(x.i)?"on":""}" data-heart="${x.i}" aria-label="Save track">${ICONS.heart}</button></div>`).join(""):'<div class="note">No tracks match. Try another search.</div>'}
-<button class="primary" id="importBtn" style="width:100%;margin-top:6px">Import your song</button>
-<div class="note">Film songs cannot be downloaded here — add them free from the Instagram / Edits music library when posting. This catalogue is free-licence only.</div>`;
-$("#q").oninput=e=>{state.query=e.target.value;renderPanel();const q=$("#q");q.focus();q.setSelectionRange(q.value.length,q.value.length)};
-$$(".chip").forEach(c=>c.onclick=()=>{state.filter=c.dataset.f;renderPanel()});
-$$(".track").forEach(c=>c.onclick=e=>{if(e.target.closest("[data-heart]"))return;state.track=+c.dataset.i;state.uploaded=null;renderPanel();renderTimeline();save();toast("Track selected")});
-$$("[data-heart]").forEach(h=>h.onclick=()=>{const i=+h.dataset.heart;state.saved=state.saved.includes(i)?state.saved.filter(x=>x!==i):[...state.saved,i];renderPanel();save()});
-$("#importBtn").onclick=()=>$("#fileInput").click()}
-else if(t==="text"||t==="captions"){p.innerHTML=`<h2>${t==="text"?"Text":"Captions"}</h2><p class="sub">One lyric line = one scene.</p>
-<label>Lyric lines</label><textarea id="lines" rows="10">${state.lines.join("\n")}</textarea>
-${slider("sec","Seconds per line",2,8,state.sec,"s")}
-<div class="row"><button class="primary" id="applyLines">Apply lyrics</button><button id="addLine">Add line</button></div>
-<label>Title card</label><input id="titleIn" value="${state.title}"><input id="subIn" value="${state.subtitle}">
-<label>Caption style</label><div class="seg" id="capSeg">${["Bold","Script","Minimal"].map((x,i)=>`<button class="${i===0?"on":""}">${x}</button>`).join("")}</div>`;
-bindSlider("sec","sec","s",()=>{renderTimeline();renderPreview()});
-$("#applyLines").onclick=()=>{pushHist();state.lines=$("#lines").value.split("\n").map(x=>x.trim()).filter(Boolean);state.scene=0;state.t=0;renderPreview();renderTimeline();save();toast("Lyrics applied")};
-$("#addLine").onclick=()=>{$("#lines").value+="\nNEW LYRIC LINE"};
-$("#titleIn").oninput=e=>{state.title=e.target.value;renderPreview();save()};
-$("#subIn").oninput=e=>{state.subtitle=e.target.value;renderPreview();save()};
-$$("#capSeg button").forEach(b=>b.onclick=()=>{$$("#capSeg button").forEach(x=>x.classList.remove("on"));b.classList.add("on");toast(b.textContent+" captions")})}
-else if(t==="voice"){p.innerHTML=`<h2>Voice</h2><p class="sub">Record a voiceover on this device. Nothing uploads.</p>
-<div class="drop">${ICONS.voice}<p><b>Voiceover</b><br><small>Tap record, speak, stop to preview.</small></p></div>
-<div class="row" style="margin-top:12px"><button class="primary" id="recBtn">Record</button><button id="stopRec">Stop</button></div>
-<audio id="voiceAudio" controls style="width:100%;margin-top:14px"></audio>`;
-$("#recBtn").onclick=async()=>{try{const s=await navigator.mediaDevices.getUserMedia({audio:true});chunks=[];recorder=new MediaRecorder(s);recorder.ondataavailable=e=>chunks.push(e.data);recorder.onstop=()=>{$("#voiceAudio").src=URL.createObjectURL(new Blob(chunks,{type:"audio/webm"}));s.getTracks().forEach(x=>x.stop())};recorder.start();toast("Recording…")}catch(e){toast("Mic permission needed")}};
-$("#stopRec").onclick=()=>{if(recorder&&recorder.state!=="inactive")recorder.stop()}}
-else if(t==="links"){p.innerHTML=`<h2>Links</h2><p class="sub">Studio, code and free-music sources.</p>
-<div class="grid2">${[["Live studio","tamil-lyric-studio.vercel.app"],["GitHub","gokulmaniraj2008-collab"],["Pixabay Music","Free romantic tracks"],["Jamendo","CC catalogue"],["Wikimedia","CC Tamil devotional"],["Instagram","@gokul82192"]].map(x=>`<button class="card"><b>${x[0]}</b><br><small>${x[1]}</small></button>`).join("")}</div>
-<label>Watermark</label><input id="wmIn" value="${state.watermark}">`;
-$("#wmIn").oninput=e=>{state.watermark=e.target.value;renderPreview();save()}}
-else if(t==="blocks"){const names=["Blossom","Golden Rain","Temple Dawn","Monsoon","Marigold","Moonlight"];
-p.innerHTML=`<h2>Blocks</h2><p class="sub">Scene templates for lyric videos.</p><div class="grid2">${names.map((n,i)=>`<button class="card ${state.block===i?"on":""}" data-b="${i}"><div class="thumb" style="background:${SCENE_G[i]}"></div><b>${n}</b><br><small>Reference style</small></button>`).join("")}</div>`;
-$$("[data-b]").forEach(c=>c.onclick=()=>{state.block=+c.dataset.b;renderPanel();renderPreview();renderTimeline();save()})}
-else if(t==="doodles"){p.innerHTML=`<h2>Doodles</h2><p class="sub">Draw on the preview.</p>
-<div class="row"><button class="primary" id="doodleOn">Draw on preview</button><button id="doodleClear">Clear</button></div>
-<label>Brush colour</label><input type="color" id="brushColor" value="#ff2e88" style="height:48px;padding:4px">
-${slider("brush","Brush size",2,18,6,"px")}`;
-let brush=6;$("#brush").oninput=e=>brush=+e.target.value;
-$("#doodleOn").onclick=()=>{const c=$("#doodle");c.style.display=c.style.display==="block"?"none":"block";sizeDoodle();toast(c.style.display==="block"?"Draw on preview":"Doodles off")};
-$("#doodleClear").onclick=()=>{const c=$("#doodle");c.getContext("2d").clearRect(0,0,c.width,c.height)};
-window._brush=()=>({size:brush,color:$("#brushColor").value})}
-else if(t==="adjust"){p.innerHTML=`<h2>Adjust</h2><p class="sub">Colour, speed and motion.</p>
-${slider("bright","Brightness",50,150,state.bright,"%")}${slider("contrast","Contrast",50,150,state.contrast,"%")}${slider("sat","Saturation",0,200,state.sat,"%")}
-<label>Speed</label><div class="seg" id="speedSeg">${[0.5,1,1.5,2].map(x=>`<button data-v="${x}" class="${state.speed===x?"on":""}">${x}×</button>`).join("")}</div>
-<label>Motion</label><div class="seg" id="motionSeg">${[["none","None"],["zoom","Zoom"],["pan","Pan"]].map(x=>`<button data-v="${x[0]}" class="${state.motion===x[0]?"on":""}">${x[1]}</button>`).join("")}</div>
-<label>Looks</label><div class="grid2" style="margin-top:6px">${["Original","Warm Film","Golden Hour","Vivid","Faded","Mono"].map((n,i)=>`<button class="card ${state.look===n?"on":""}" data-look="${n}"><div class="thumb" style="background:${SCENE_G[i]};filter:${n==="Mono"?"grayscale(1)":n==="Vivid"?"saturate(1.8)":n==="Faded"?"opacity(.75) saturate(.6)":"sepia(.35)"}"></div><b>${n}</b></button>`).join("")}</div>`;
-["bright","contrast","sat"].forEach(k=>bindSlider(k,k,"%",renderPreview));
-$$("#speedSeg button").forEach(b=>b.onclick=()=>{state.speed=+b.dataset.v;renderPanel();save()});
-$$("#motionSeg button").forEach(b=>b.onclick=()=>{state.motion=b.dataset.v;renderPanel();renderPreview();save()});
-$$("[data-look]").forEach(c=>c.onclick=()=>{state.look=c.dataset.look;state.sat=c.dataset.look==="Mono"?0:c.dataset.look==="Vivid"?170:100;renderPanel();renderPreview();save()})}
-renderInspector()}
-function renderInspector(){$("#inspBody").innerHTML=`
-${slider("vol","Track volume",0,100,state.volume,"%")}
-${slider("trimS","Trim start",0,60,state.trimS,"s")}${slider("trimE","Trim end",5,120,state.trimE,"s")}
-${slider("fadeIn","Fade in",0,3,state.fadeIn,"s")}${slider("fadeOut","Fade out",0,3,state.fadeOut,"s")}
-<button id="playTrim" style="width:100%">Play trimmed part</button>
-${slider("lsize","Lyric size",28,64,state.lyricSize,"px")}
-<label>Script colour</label><input type="color" id="scolor" value="${state.scriptColor}" style="height:48px;padding:4px">
-<div class="note">Scene ${state.scene+1} of ${state.lines.length} • ${total().toFixed(1)}s total • 1080×1920</div>`;
-bindSlider("vol","volume","%",()=>{$("#audioEl").volume=state.volume/100});
-["trimS","trimE","fadeIn","fadeOut"].forEach(k=>bindSlider(k,k,"s"));
-bindSlider("lsize","lyricSize","px",renderPreview);
-$("#scolor").oninput=e=>{state.scriptColor=e.target.value;renderPreview();save()};
-$("#playTrim").onclick=()=>{const a=$("#audioEl");if(a.src){a.currentTime=state.trimS;a.play();setTimeout(()=>a.pause(),Math.max(1,state.trimE-state.trimS)*1000)}else toast("Import audio first, or preview plays silently")}}
-for(let i=0;i<16;i++){const p=document.createElement("i");p.className="petal";const s=7+Math.random()*9;p.style.cssText=`left:${Math.random()*100}%;width:${s}px;height:${s*1.25}px;animation-duration:${5+Math.random()*6}s;animation-delay:${-Math.random()*8}s`;$("#band").appendChild(p)}
-function sizeDoodle(){const c=$("#doodle"),r=$("#preview").getBoundingClientRect();c.width=r.width;c.height=r.height}
-let drawing=false,last=null;const dc=$("#doodle");
-dc.addEventListener("pointerdown",e=>{drawing=true;last=[e.offsetX,e.offsetY]});
-dc.addEventListener("pointermove",e=>{if(!drawing)return;const ctx=dc.getContext("2d"),b=window._brush?window._brush():{size:6,color:"#ff2e88"};ctx.strokeStyle=b.color;ctx.lineWidth=b.size;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(last[0],last[1]);ctx.lineTo(e.offsetX,e.offsetY);ctx.stroke();last=[e.offsetX,e.offsetY]});
-addEventListener("pointerup",()=>drawing=false);
-function tick(){state.t+=0.1*state.speed;if(state.t>=total()){state.t=0;pause()}state.scene=Math.min(state.lines.length-1,Math.floor(state.t/state.sec));renderPreview();renderTimeline()}
-function play(){state.playing=true;timer=setInterval(tick,100);const a=$("#audioEl");if(a.src)a.play().catch(()=>{});renderPreview()}
-function pause(){state.playing=false;clearInterval(timer);$("#audioEl").pause();renderPreview()}
-$("#playBtn").onclick=()=>state.playing?pause():play();
-$("#prevBtn").onclick=()=>setScene(state.scene-1);$("#nextBtn").onclick=()=>setScene(state.scene+1);
-$("#undoBtn").onclick=()=>{if(!history.length)return toast("Nothing to undo");future.push(JSON.stringify(state.lines));state.lines=JSON.parse(history.pop());setScene(0);renderPanel();save()};
-$("#redoBtn").onclick=()=>{if(!future.length)return toast("Nothing to redo");history.push(JSON.stringify(state.lines));state.lines=JSON.parse(future.pop());setScene(0);renderPanel();save()};
-$("#fsBtn").onclick=()=>$("#preview").requestFullscreen&&$("#preview").requestFullscreen();
-$("#closeBtn").onclick=()=>{$("#panel").classList.remove("open");$("#inspector").classList.remove("open")};
-$("#projBtn").onclick=()=>toast("Tamil Lyric Studio project • autosaved");
-$("#searchBtn").onclick=()=>{state.tool="audio";renderTools();renderPanel();$("#panel").classList.add("open");setTimeout(()=>$("#q")&&$("#q").focus(),80)};
-$("#inspBtn").onclick=()=>$("#inspector").classList.toggle("open");
-$("#snapBtn").onclick=e=>{state.snap=!state.snap;e.target.textContent="Snap: "+(state.snap?"on":"off")};
-$("#zoomIn").onclick=()=>{state.zoom=Math.min(2.2,state.zoom+.25);renderTimeline()};
-$("#zoomOut").onclick=()=>{state.zoom=Math.max(.55,state.zoom-.25);renderTimeline()};
-$("#splitBtn").onclick=()=>{pushHist();const w=state.lines[state.scene].split(" "),h=Math.ceil(w.length/2);state.lines.splice(state.scene,1,w.slice(0,h).join(" "),w.slice(h).join(" ")||"LINE");renderPreview();renderTimeline();renderPanel();save();toast("Scene split")};
-$("#dupBtn").onclick=()=>{pushHist();state.lines.splice(state.scene+1,0,state.lines[state.scene]);setScene(state.scene+1);renderPanel();save()};
-$("#delBtn").onclick=()=>{if(state.lines.length<2)return toast("Keep at least one scene");pushHist();state.lines.splice(state.scene,1);setScene(Math.min(state.scene,state.lines.length-1));renderPanel();save()};
-$("#addTextBtn").onclick=()=>{state.tool="text";renderTools();renderPanel();$("#panel").classList.add("open")};
-$("#fileInput").onchange=e=>{const f=e.target.files[0];if(!f)return;state.uploaded=f.name;
-if(f.type.startsWith("audio"))$("#audioEl").src=URL.createObjectURL(f);
-if(f.type.startsWith("image")){const b=$("#band");b.dataset.img=1;b.style.background=`url(${URL.createObjectURL(f)}) center/cover`}
-renderTimeline();save();toast("Imported: "+f.name)};
-$("#exportBtn").onclick=()=>{const tr=TRACKS[state.track];
-$("#captionOut").value=`${state.lines[0].toLowerCase()} ✨🌸\n#tamillyrics #lyricvideo #tamilsong\nMusic: ${state.uploaded||tr.name+" — "+tr.artist+" ("+tr.lic+", "+tr.src+")"}`;
-$("#exportDlg").showModal()};
-$("#closeDlg").onclick=()=>$("#exportDlg").close();
-$("#copyCaption").onclick=async()=>{await navigator.clipboard.writeText($("#captionOut").value);toast("Caption copied")};
-$("#dlProject").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:"application/json"}));a.download="tamil-lyric-studio-project.json";a.click()};
-addEventListener("keydown",e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName))return;
-if(e.code==="Space"){e.preventDefault();state.playing?pause():play()}
-if(e.key==="s"||e.key==="S")$("#splitBtn").click();
-if(e.key==="f"||e.key==="F")$("#fsBtn").click();
-if((e.ctrlKey||e.metaKey)&&e.key==="z")$("#undoBtn").click()});
-renderTools();renderPanel();renderPreview();renderTimeline();
-</script></body></html>
+</div>
+<input type="file" hidden multiple id="files" accept="video/*,audio/*,image/*">
+<div id="store" hidden></div>
+<div id="drop" hidden>Drop video, photos or music here</div>
+<div id="notice" role="status" hidden></div>
+<dialog id="modal"></dialog>
+<script src="source.js"></script>
+<script src="mp4.js"></script>
+<script src="studio.js"></script>
+</body></html>
