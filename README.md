@@ -2,13 +2,22 @@
 
 Free Tamil lyric video studio. No build step — static `index.html`, deploys on Vercel instantly.
 
-## Features (v1)
-- Tamil-first UI, free-licence catalogue search/filter with licence + credit labels
+## Features (v2 — editor UI)
+- Dark editor layout: top bar (Import / pink Export), left icon rail
+  (Media, Music, Edit, Text, Looks), contextual panel, centre 9:16 preview,
+  right inspector (audio mix / clip / text), bottom timeline
+- Timeline: ruler, labelled scene clips per lyric line, pink audio waveform,
+  playhead, Split / Duplicate / Delete / Add text, zoom, snap
+- Free-licence catalogue search/filter/saved with licence + credit labels
   (Wikimedia CC Tamil devotional, Pixabay Music, Jamendo — check per-track licence)
-- Upload own audio, local preview, trim start/end
-- Lyric lines editor (one line = one scene, seconds per line)
-- Reference-style 9:16 preview: centre band, black bars, cream/blossom, big white caps, script sub-line, petals
-- Caption + hashtags + music credit generator
+- Upload own audio/media (stays on device), trim start/end, volume, fades
+- Lyric lines editor (one line = one scene), text presets, caption + credit generator
+- Edit: speed, motion, brightness/contrast/saturation; Looks: colour grades;
+  Media: original gradient scene backgrounds
+- Reference-style preview: centre band, black bars, cream/blossom, big white
+  caps, script sub-line, petals. Larger text / higher contrast, mobile collapse
+- Export: project JSON + caption for HyperFrames/FFmpeg render
+- v1 kept as `index-v1.html`
 
 ## Legal
 No film-song downloading. Film songs: add free from Instagram/Edits music library when posting,
