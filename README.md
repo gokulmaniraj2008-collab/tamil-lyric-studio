@@ -2,7 +2,16 @@
 
 Free Tamil lyric video studio. No build step — static `index.html`, deploys on Vercel instantly.
 
-## Features (v3 — Edits-style, mobile + desktop)
+## Features (v4 — pro design rebuild, mobile + desktop)
+- Pro design system: CSS variables, Inter typography, SVG icon set (no emoji icons),
+  gradient logo/accents, glass panels, micro-interactions, focus states,
+  gradient stage backdrop + device-like 9:16 preview, container-relative lyric type,
+  catalogue cards with gradient covers + licence pills, styled sliders with fill,
+  timeline gradient scene clips + waveform bars + glowing playhead,
+  mobile bottom-sheet panels with drag handle, desktop 3-pane, reduced-motion support
+- Screenshot-verified headless at 1440×900 and 390×844
+
+## v3 features kept
 - Edits-style UI (original code/design): dark near-black, top bar
   (✕ / New project ▾ / search / HD / white Export pill), centre 9:16 preview
   (black bars, cream blossom band, big white caps lyric, script sub-line, petals),
@@ -23,7 +32,7 @@ Free Tamil lyric video studio. No build step — static `index.html`, deploys on
 - Timeline Split / Duplicate / Delete / Add text, snap, zoom; autosave
   (localStorage); keyboard: Space play, S split, F fullscreen, Ctrl/⌘+Z undo
 - Export dialog: caption + hashtags + music credit, project JSON download
-- v2 kept as `index-v2.html`, v1 as `index-v1.html`
+- v3 kept as `index-v3.html`, v2 as `index-v2.html`, v1 as `index-v1.html`
 
 ## Legal
 No film-song downloading. Film songs: add free from Instagram/Edits music library when posting,
