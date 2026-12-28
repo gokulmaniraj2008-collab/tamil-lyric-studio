@@ -522,3 +522,18 @@ button.pavatar{cursor:pointer;color:#fff;font-weight:800}
 .bgPrev .checker canvas{background:repeating-conic-gradient(#3a3a44 0% 25%,#23232b 0% 50%) 0 0/22px 22px}
 .bgPrev figcaption{font-size:.78rem;color:var(--dim);text-align:center}
 @media(max-width:560px){.bgPrev img,.bgPrev canvas{height:170px}}
+
+/* v14 Muse bridge */
+.bridgeTop{font-size:19px;font-weight:800}
+#bridgeRoot{position:fixed;inset:0;z-index:120;display:flex;align-items:flex-end;justify-content:center}
+#bridgeRoot[hidden]{display:none}
+.bridgeScrim{position:absolute;inset:0;background:rgba(0,0,0,.62)}
+.bridgeSheet{position:relative;width:min(560px,100%);max-height:88dvh;overflow:auto;background:#1b1b22;color:#f4f4f6;border-radius:22px 22px 0 0;padding:14px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(0,0,0,.5)}
+.bridgeGrab{width:44px;height:5px;border-radius:3px;background:#555;margin:0 auto 10px}
+.bridgeSheet h2{margin:4px 0 8px;font-size:20px}
+.bridgeNote{color:#b9b9c4;font-size:13px;line-height:1.45}
+.bridgeBtn{display:block;width:100%;margin:10px 0;padding:13px;border:1px solid #3a3a46;border-radius:14px;background:#26262f;color:#fff;font-size:15px;font-weight:700;text-align:center;cursor:pointer}
+.bridgeBtn.primary{background:#ff2e7e;border-color:#ff2e7e}
+.bridgeBtn.ghost{background:transparent;color:#b9b9c4}
+#bridgePaste{width:100%;box-sizing:border-box;background:#121218;color:#eee;border:1px solid #3a3a46;border-radius:14px;padding:11px;font:12px ui-monospace,monospace}
+@media(min-width:700px){#bridgeRoot{align-items:center}.bridgeSheet{border-radius:22px}}

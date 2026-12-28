@@ -4,6 +4,13 @@ Free Tamil lyric video editor — mobile + desktop responsive.
 Live: https://tamil-lyric-studio.vercel.app
 Repo: https://github.com/gokulmaniraj2008-collab/tamil-lyric-studio
 
+## v14 — Muse ⇄ Studio bridge (script editing ↔ timeline)
+- Muse script method (browser song + Whisper lyric timing + fresh clips) now hands off to the studio timeline in ONE JSON (`bridge.js`, schema `tls-bridge/1`): `{name, layout:'band', style:{blackBars,titleStyle:'lyric'|'mystyle',caps,cursive,subColor,size}, song:{url,name,offset,delay}, clips:[{url,name,duration,sourceIn}], lyrics:[{text,sub,start,end}], objects:[{url,start,end,x,y,size,kf}], commentEnd:{text:'COMMENT PANNUNGA',duration}}`.
+- Import: ⇄ Bridge button (Projects header + editor top bar) → import JSON file or paste JSON; or link `?bridgeUrl=<https json url>` / `?bridge=<base64url json>` (auto-creates after login — login still required, no guest bypass). Media URLs are fetched in-browser (CORS needed; blocked media falls back to a labelled scene placeholder + honest toast, lyric timing still exact). Auto-creates a NEW project via the normal create path: 01 music, 02 clips, 03 caps + cursive directly under, 04 objects, black bars, end black-screen COMMENT PANNUNGA centre; cloud save/sync as usual.
+- Export: ⇄ Bridge → Export current project JSON (clips/lyrics/objects/comment with timings + mediaIds; add `url` fields to re-import on another device).
+- Demo: `bridge-mazhai-demo.json` (Mazhai Nila Neeye Whisper timings, 6 lines, trim 4s). Client 14.0.
+- Deploy: replace/add `bridge.js` (new), `bridge-mazhai-demo.json` (new), `studio.js`, `projects.js`, `index.html`, `studio.css`, `cloud.js`, `README.md` → GitHub → Vercel. No SQL/API change.
+
 ## v13 — Auto lyric timing (browser, free)
 - User pattern: plain white background first, overlay image per lyric line; line completes -> next lyric -> image changes. Text panel: paste lyrics (one line per row) + uploaded song -> **Auto sync**.
 - Default offline (`autosync.js`, WebAudio decode, no server/credits): frame-energy/onset segmentation finds sung phrases/breath gaps; boundaries snap to lowest-energy point near position expected from line lengths. Honest label: phrase timing, not word-perfect — play to check, per-line nudge −/+ 0.1s, current line highlights during preview, tap line to seek.

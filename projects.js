@@ -612,6 +612,7 @@ async function openProject(p){
  TLS.loadState(p.state,p.liked||[],p.id);hide();
  if(missing.length)setTimeout(()=>TLS.toast('Some media is on your other device — re-import it here, or set up the studio-media bucket'),600);
 }
+window.__tlsCreateFrom=state=>createFrom(state);
 async function createFrom(state){
  /* Fresh project = unique id + deep-copied empty state + blank thumb.
     No delayed snapshot persist: that captured the previous project's

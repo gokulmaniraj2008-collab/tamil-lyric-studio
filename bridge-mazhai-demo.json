@@ -1,0 +1,87 @@
+{
+  "schema": "tls-bridge/1",
+  "name": "Mazhai Nila Neeye \u2014 Bridge Test",
+  "layout": "band",
+  "style": {
+    "blackBars": true,
+    "titleStyle": "lyric",
+    "caps": true,
+    "cursive": true,
+    "subColor": "#ff2e7e",
+    "size": 34
+  },
+  "song": {
+    "name": "Mazhai Nila Neeye (original AI)",
+    "url": "",
+    "offset": 4
+  },
+  "clips": [
+    {
+      "name": "boat night",
+      "duration": 7.56
+    },
+    {
+      "name": "couple sunset",
+      "duration": 3.68
+    },
+    {
+      "name": "holding hands bokeh",
+      "duration": 4.96
+    },
+    {
+      "name": "silhouette sunset",
+      "duration": 4.18
+    },
+    {
+      "name": "couple hugging",
+      "duration": 4.12
+    },
+    {
+      "name": "holding hands sunset",
+      "duration": 4.58
+    }
+  ],
+  "lyrics": [
+    {
+      "text": "Mazhai thooral nila sirikka",
+      "sub": "mazhai thooral nila sirikka",
+      "start": 1.98,
+      "end": 7.56
+    },
+    {
+      "text": "Un paarvai nenjil malara",
+      "sub": "un paarvai nenjil malara",
+      "start": 7.56,
+      "end": 11.24
+    },
+    {
+      "text": "Thendral vandhu un peyar solla",
+      "sub": "thendral vandhu un peyar solla",
+      "start": 11.24,
+      "end": 16.2
+    },
+    {
+      "text": "En paadal unnai theda",
+      "sub": "en paadal unnai theda",
+      "start": 16.6,
+      "end": 20.38
+    },
+    {
+      "text": "Kaigal inaindhu nadai poda",
+      "sub": "kaigal inaindhu nadai poda",
+      "start": 20.76,
+      "end": 24.5
+    },
+    {
+      "text": "Vaanam muzhudhum kaadhal paada",
+      "sub": "vaanam muzhudhum kaadhal paada",
+      "start": 24.5,
+      "end": 29.08
+    }
+  ],
+  "commentEnd": {
+    "text": "COMMENT PANNUNGA",
+    "duration": 2.2
+  },
+  "note": "Demo: add song/clip url fields (free/original) \u2014 without urls studio uses labelled scene placeholders, lyric timing still exact."
+}

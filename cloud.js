@@ -8,7 +8,7 @@
 const DEFAULT_URL='https://bgklyojukodfovlxityq.supabase.co';
 const KEY_STORE='tls_supabase_anon_key',URL_STORE='tls_supabase_url',MODE_STORE='tls_cloud_mode'; /* legacy manual-mode keys, cleaned on load */
 let directDown=false; /* /api said env not set: stop retrying this session */
-const CLIENT_VERSION='13.0';
+const CLIENT_VERSION='14.0';
 const versionHeaders=()=>({'X-TLS-Client-Version':CLIENT_VERSION});
 const SQL=[
 "-- Tamil Lyric Studio v11 — login + per-user cloud (run once in Supabase SQL Editor)",

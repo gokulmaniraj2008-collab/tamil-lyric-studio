@@ -1532,6 +1532,15 @@ window.TLS={
     write the deleted project into any other project or row. */
  clearProject(){stop();endListen();activeMedia=null;projectId='';state=initial();liked=new Set();pos=0;past=[];future=[];selected=undefined;kind='clip';ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);constrain();refresh();saveNow()},
  hasMedia:id=>assets.has(id)||songs.some(x=>x.id===id),
+ /* v14 bridge: register a fetched File as local media (same store as uploads) */
+ async registerBridgeFile(file){
+  const item=await inspectFile(file);registerFile(item);
+  if(item.type!=='song'&&assets.get(item.id))thumb(assets.get(item.id));
+  if(db)try{await done(op('files','readwrite').put(item))}catch(e){storageIssue()}
+  return{id:item.id,type:item.type,name:item.name,duration:item.duration};
+ },
+ assetInfo:id=>{const a=assets.get(id);return a?{id:a.id,type:a.type,name:a.name,duration:a.duration}:null},
+ songInfo:id=>{const s=getSong(id);return s?{id:s.id,name:s.name,duration:s.duration}:null},
  async registerCloudFile(item){
   if(assets.has(item.id)||songs.some(x=>x.id===item.id))return;
   registerFile(item);
