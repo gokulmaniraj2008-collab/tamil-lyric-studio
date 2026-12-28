@@ -58,13 +58,18 @@ module.exports = async (req, res) => {
       return send(res, 200, { ok: true });
     }
     if (req.method === 'DELETE') {
+      /* v11.3 direct database delete (storage maintenance): hard-delete
+         the row, no tombstone left behind. Owner-scoped; legacy
+         pre-login rows (user_id null) are deletable by the signed-in
+         user too (RLS delete policy must allow null — see SQL). */
       const id = new URL(req.url, 'http://x').searchParams.get('id') || '';
       if (!id || id.length > 200) return send(res, 400, { error: 'bad_id', message: 'Missing project id' });
       const r = await supa(cfg, '/rest/v1/studio_projects?id=eq.' + encodeURIComponent(id)
-        + '&user_id=eq.' + encodeURIComponent(uid),
-        { method: 'DELETE', headers: { ...headers, Prefer: 'return=minimal' } }, auth.token);
+        + '&or=(user_id.eq.' + encodeURIComponent(uid) + ',user_id.is.null)',
+        { method: 'DELETE', headers: { ...headers, Prefer: 'return=representation' } }, auth.token);
       if (!r.ok) return send(res, r.status, { error: 'supabase', message: 'Cloud delete failed (' + r.status + ')' });
-      return send(res, 200, { ok: true });
+      const gone = await r.json().catch(() => []);
+      return send(res, 200, { ok: true, deleted: Array.isArray(gone) ? gone.length : 0 });
     }
     res.setHeader('Allow', 'GET, POST, DELETE');
     return send(res, 405, { error: 'method', message: 'Method not allowed' });
