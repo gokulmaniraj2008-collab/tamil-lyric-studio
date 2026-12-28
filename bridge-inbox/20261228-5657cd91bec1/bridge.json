@@ -1,0 +1,146 @@
+{
+  "schema": "tls-bridge/1",
+  "strict": true,
+  "name": "Mazhai Nila Neeye \u2014 Full Merge Demo",
+  "layout": "band",
+  "style": {
+    "blackBars": true,
+    "titleStyle": "lyric",
+    "caps": true,
+    "cursive": true,
+    "size": 34,
+    "bandTop": 0.2,
+    "bandHeight": 0.6,
+    "subOverlap": true
+  },
+  "song": {
+    "name": "Mazhai Nila Neeye (original AI)",
+    "file": "song.mp3.b64",
+    "offset": 0,
+    "delay": 0,
+    "level": 80,
+    "ambient": 0
+  },
+  "clips": [
+    {
+      "name": "boat night",
+      "file": "clip-01.mp4.b64",
+      "duration": 1.98,
+      "sourceIn": 0,
+      "credit": "Pexels 5111642"
+    },
+    {
+      "name": "couple sunset",
+      "file": "clip-02.mp4.b64",
+      "duration": 5.58,
+      "sourceIn": 0,
+      "credit": "Pexels 6319577"
+    },
+    {
+      "name": "holding hands bokeh",
+      "file": "clip-03.mp4.b64",
+      "duration": 3.68,
+      "sourceIn": 0,
+      "credit": "Pexels 6570588"
+    },
+    {
+      "name": "silhouette sunset",
+      "file": "clip-04.mp4.b64",
+      "duration": 4.96,
+      "sourceIn": 0,
+      "credit": "Pexels 6319579"
+    },
+    {
+      "name": "couple hugging",
+      "file": "clip-05.mp4.b64",
+      "duration": 4.16,
+      "sourceIn": 0,
+      "credit": "Pexels 7719705"
+    },
+    {
+      "name": "holding hands sunset",
+      "file": "clip-06.mp4.b64",
+      "duration": 3.74,
+      "sourceIn": 0,
+      "credit": "Pexels 6316946"
+    },
+    {
+      "name": "boat night return",
+      "file": "clip-07.mp4.b64",
+      "duration": 4.58,
+      "sourceIn": 0,
+      "credit": "Pexels 5111642"
+    },
+    {
+      "name": "couple sunset return",
+      "file": "clip-08.mp4.b64",
+      "duration": 2.42,
+      "sourceIn": 0,
+      "credit": "Pexels 6319577"
+    }
+  ],
+  "lyrics": [
+    {
+      "text": "MAZHAI NILA",
+      "sub": "neeye",
+      "start": 0.1,
+      "end": 1.98,
+      "subColor": "#ffbe28"
+    },
+    {
+      "text": "MAZHAI THOORAL",
+      "sub": "nila sirikka",
+      "start": 1.98,
+      "end": 7.56,
+      "subColor": "#ff2d55"
+    },
+    {
+      "text": "UN PAARVAI",
+      "sub": "nenjil malara",
+      "start": 7.56,
+      "end": 11.24,
+      "subColor": "#e600c8"
+    },
+    {
+      "text": "THENDRAL VANDHU",
+      "sub": "un peyar solla",
+      "start": 11.24,
+      "end": 16.2,
+      "subColor": "#00aaff"
+    },
+    {
+      "text": "EN PAADAL",
+      "sub": "unnai theda",
+      "start": 16.6,
+      "end": 20.38,
+      "subColor": "#ffbe28"
+    },
+    {
+      "text": "KAIGAL INAINDHU",
+      "sub": "nadai poda",
+      "start": 20.76,
+      "end": 24.5,
+      "subColor": "#ff2d55"
+    },
+    {
+      "text": "VAANAM MUZHUDHUM",
+      "sub": "kaadhal paada",
+      "start": 24.5,
+      "end": 29.08,
+      "subColor": "#e600c8"
+    },
+    {
+      "text": "INDHA PAADAL",
+      "sub": "pidichirukka?",
+      "start": 29.08,
+      "end": 31.5,
+      "subColor": "#ff2d55"
+    }
+  ],
+  "commentEnd": {
+    "text": "COMMENT PANNUNGA",
+    "duration": 2.2
+  },
+  "packId": "20261228-5657cd91bec1",
+  "direct": true
+}
