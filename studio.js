@@ -74,6 +74,7 @@ const KF_PRESETS={
  rotate:{label:'Rotate',from:{x:0,y:0,s:100,r:-14,o:0},mid:{x:0,y:0,s:100,r:0,o:100},end:{x:0,y:0,s:100,r:10,o:100}},
  drift:{label:'Drift',from:{x:-16,y:3,s:100,r:0,o:100},mid:{x:0,y:-3,s:104,r:0,o:100},end:{x:16,y:3,s:100,r:0,o:100}},
  rise:{label:'Rise',from:{x:0,y:18,s:96,r:0,o:0},mid:{x:0,y:0,s:100,r:0,o:100},end:{x:0,y:-6,s:100,r:0,o:100}},
+ lyricrise:{label:'Lyric Rise Smooth',from:{x:0,y:1.25,s:100,r:0,o:0},mid:{x:0,y:0,s:100,r:0,o:100},end:{x:0,y:0,s:100,r:0,o:100}},
  riseup:{label:'My Style Rise',from:{x:0,y:62,s:100,r:0,o:100},mid:{x:0,y:-2.5,s:100,r:0,o:100},end:{x:0,y:0,s:100,r:0,o:100}}};
 const EASES={linear:t=>t,ease:t=>t*t*(3-2*t),in:t=>t*t,out:t=>1-(1-t)*(1-t),bounce:t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2};
 function makeKf(preset='float',ease='ease'){const p=KF_PRESETS[preset]||KF_PRESETS.float;return {preset,ease,from:{...p.from},mid:p.mid?{...p.mid}:null,end:{...p.end}}}
@@ -96,7 +97,7 @@ function ensureV6(){state.layout=state.layout||'band';state.bandTop=state.bandTo
  if(state.music&&!String(state.music).startsWith('local'))state.music=null;
  state.transition=state.transition||'fade';state.audioFx=state.audioFx||'none';state.voiceEnhance=!!state.voiceEnhance;state.hd=state.hd||1080;
  for(const c of state.clips){c.speed=c.speed||1;c.opacity=c.opacity??100;c.mirror=!!c.mirror;c.mask=c.mask||'none';c.tx=c.tx||0;c.ty=c.ty||0;c.freeze=!!c.freeze;c.reverse=!!c.reverse;c.slip=c.slip||0}
- for(const t of state.titles){if(!t.kf)t.kf=makeKf('rise');ensureKfPoints(t.kf);t.subColor=t.subColor||'#ffd60a';if(t.style==='Viva')t.style='MyStyle';if(t.size>40&&t.style!=='MyStyle')t.size=34}
+ for(const t of state.titles){if(!t.kf)t.kf=makeKf('lyricrise');ensureKfPoints(t.kf);t.subColor=t.subColor||'#ffd60a';if(t.style==='Viva')t.style='MyStyle';if(t.size>40&&t.style!=='MyStyle')t.size=34}
  for(const o of state.objects){if(!o.kf)o.kf=makeKf('float');ensureKfPoints(o.kf)}state.lyrics=state.lyrics||{text:'',lines:[],method:''}}
 function initial(){return {name:'Untitled Reel',clips:[],ratio:'9:16',music:null,offset:0,delay:0,level:80,ambient:85,fadeIn:0.3,fadeOut:1,repeat:false,titles:[],layout:'band',bandTop:.20,bandHeight:.60,objects:[],lyrics:{text:'',lines:[],method:''},look:'Original',intensity:100,brightness:100,contrast:100,saturation:100,transition:'fade',audioFx:'none',voiceEnhance:false,hd:1080}}
 let state=initial(),pos=0,selected=undefined,kind='clip',titleId='',objectId='',tab='Media',sub='Imported',query='',liked=new Set();
@@ -234,7 +235,16 @@ function fake3d(kf){const rx=(kf.rx||0)*Math.PI/180,ry=(kf.ry||0)*Math.PI/180;
  const sx=Math.cos(ry),sy=Math.cos(rx);
  ctx.transform(Math.abs(sx)<.08?.08*Math.sign(sx||1):sx,Math.sin(rx)*.28,-Math.sin(ry)*.28,Math.abs(sy)<.08?.08*Math.sign(sy||1):sy,0,0)}
 function captionDraw(t,w,h,now=pos,part=''){
- const kf=kfAt(t.kf,t.a,t.b,now);
+ /* v17 script lyric rise smooth (same as script build.py caps()):
+    caps fade+rise 24px@1920 over first 0.45s, cursive fades in
+    delayed 0.25s over 0.45s while rising with caps, then hold still.
+    Smoothstep easing; no scale pop, no drift over the whole line. */
+ const scriptRise=(t.style==='Lyric'||t.style==='MyStyle')&&(!t.kf||t.kf.preset==='lyricrise'||t.kf.preset==='rise');
+ const smooth=u=>{u=clamp(u,0,1);return u*u*(3-2*u)};
+ const local=now-t.a;
+ const capsAlpha=scriptRise?smooth(local/.45):1;
+ const subAlpha=scriptRise?smooth((local-.25)/.45):1;
+ const kf=scriptRise?{x:0,y:(1-capsAlpha)*1.25,s:100,r:0,o:100}:kfAt(t.kf,t.a,t.b,now);
  ctx.save();ctx.globalAlpha=clamp(kf.o/100,0,1);
  if(t.style==='MyStyle'&&state.layout==='band'){ctx.beginPath();ctx.rect(0,bandRect(h).y,w,bandRect(h).h);ctx.clip()}
  ctx.translate(w/2+kf.x/100*w,h/2+kf.y/100*h);ctx.rotate(kf.r*Math.PI/180);fake3d(kf);ctx.scale(kf.s/100,kf.s/100);ctx.translate(-w/2,-h/2);
@@ -249,9 +259,10 @@ function captionDraw(t,w,h,now=pos,part=''){
   while(lines.length>3&&size>24){size*=.9;lines=wrapV(t.text,w*.97)}
   const lh=size*.98;let y=bandY+bandH*.42-(lines.length-1)*lh/2;const capsTop=y;
   ctx.font=font();
+  ctx.globalAlpha=capsAlpha;
   if(part!=='front')for(const line of lines){ctx.shadowColor='rgba(0,0,0,.28)';ctx.shadowBlur=size*.05;ctx.shadowOffsetY=size*.045;
    ctx.fillStyle='rgba(255,255,255,.96)';ctx.fillText(line,w/2,y,w*.98);y+=lh}
-  if(t.sub&&part!=='back'){const subSize=Math.max(30,w*.105);ctx.save();
+  if(t.sub&&part!=='back'){const subSize=Math.max(30,w*.105);ctx.save();ctx.globalAlpha=subAlpha;
    /* v16: cursive directly under caps, overlapping caps bottom — no gap, not bottom */
    const capsBottom=capsTop+(lines.length-1)*lh+size*.36;
    ctx.translate(w/2+w*.03,capsBottom+subSize*.16);ctx.rotate(-.02);
@@ -273,9 +284,9 @@ function captionDraw(t,w,h,now=pos,part=''){
   const lh=size*.98,subSize=w*.096*(clamp(t.size||34,18,40)/34);
   const blockH=(lines.length-1)*lh+size+subSize*.62;
   let y=bandY+bandH/2-blockH/2+size/2;const capsTop=y;
-  ctx.font=capFont();
+  ctx.font=capFont();ctx.globalAlpha=capsAlpha;
   for(const line of lines){ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=size*.06;ctx.shadowOffsetY=size*.05;ctx.fillStyle='#ffffff';ctx.fillText(line,cx,y,w*.62);y+=lh}
-  if(t.sub){const capsBottom=capsTop+(lines.length-1)*lh+size*.36;
+  if(t.sub){ctx.globalAlpha=subAlpha;const capsBottom=capsTop+(lines.length-1)*lh+size*.36;
    ctx.shadowBlur=size*.04;ctx.shadowOffsetY=3;
    ctx.font=subSize+'px "Great Vibes","Segoe Script","Brush Script MT",cursive';
    ctx.fillStyle=t.subColor||'#ff2e7e';
@@ -518,7 +529,7 @@ async function runAutoSync(useWhisper){
    }
    /* titles per line, MyStyle small-medium */
    state.titles=timed.map(l=>({id:uid(),a:l.a,b:l.b,text:l.text.toUpperCase(),sub:'',subColor:'#ffd60a',
-    color:'#ffffff',style:'MyStyle',size:30,y:67,kf:makeKf('rise')}));
+    color:'#ffffff',style:'MyStyle',size:30,y:67,kf:makeKf('lyricrise')}));
    /* objects one by one per line, in order */
    (state.objects||[]).forEach((o,i)=>{const l=timed[i%timed.length];o.a=l.a;o.b=l.b});
    titleId=state.titles[0]?.id;kind='text';tab='Text';pos=timed[0]?.a||0;
@@ -888,7 +899,7 @@ function moveClip(delta){
 function addTitle(){
  if(!duration()){toast('Add a video or photo first.');return}
  const start=pos>=duration()-.1?0:pos;
- commit(()=>{const t={id:uid(),a:start,b:Math.min(duration(),start+4),text:'YOUR TEXT',sub:'your style',subColor:'#ffd60a',color:'#ffffff',style:'MyStyle',size:38,y:67,kf:makeKf('rise')};pos=start;titleId=t.id;state.titles.push(t);kind='text';tab='Text'});
+ commit(()=>{const t={id:uid(),a:start,b:Math.min(duration(),start+4),text:'YOUR TEXT',sub:'your style',subColor:'#ffd60a',color:'#ffffff',style:'MyStyle',size:38,y:67,kf:makeKf('lyricrise')};pos=start;titleId=t.id;state.titles.push(t);kind='text';tab='Text'});
  if(mobile.matches)openTab('Text');
  dom('captionEdit')?.focus();dom('captionEdit')?.select()
 }

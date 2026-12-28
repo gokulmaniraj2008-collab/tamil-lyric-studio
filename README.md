@@ -141,3 +141,8 @@ Deploy: push to GitHub `main` → Vercel auto-deploys.
 - Lyric: Anton caps ~8.2% width max 60% wide + Great Vibes cursive ~9.6% directly under, overlapping caps bottom, zero extra gap (script proportions 88/104px @1080). MyStyle cursive same overlap centred (was bottom-right).
 - Fonts: Google Fonts Anton + Great Vibes (free). Client 16.0.
 - Deploy: replace `studio.js`, `bridge.js`, `bridge_pack.py`, `index.html`, `cloud.js`, `README.md` -> GitHub -> Vercel, then Import FULL pack test + export. No SQL/API change.
+
+## v17 — Merge lyric rise smooth (same as script)
+- Script caps() animation copied exactly: caps fade + rise 24px@1920 (1.25% height) over first 0.45s of the line, cursive fades in delayed 0.25s over 0.45s while rising with caps, then both hold still (smoothstep easing, no scale pop, no drift over whole line).
+- Applies to Lyric + MyStyle titles with `lyricrise`/`rise` preset in preview AND export (same captionDraw). Bridge import + new/auto-sync titles default to `lyricrise`. Custom presets (slide/zoom/etc) unchanged. Client 17.0.
+- Deploy: replace `studio.js`, `bridge.js`, `index.html`, `cloud.js`, `README.md` -> GitHub -> Vercel, then Import FULL pack test + export. No SQL/API change.

@@ -1,5 +1,5 @@
 'use strict';
-/* v16 Muse ⇄ Studio bridge. Muse script sends one JSON (file, ?bridgeUrl=,
+/* v17 Muse ⇄ Studio bridge. Muse script sends one JSON (file, ?bridgeUrl=,
    or ?bridge=base64url) -> studio auto-creates a new cloud project with
    song/clips/lyric titles/objects/comment-end on the timeline tracks.
    Export: current project -> same JSON for Muse script. Login still required:
@@ -127,7 +127,7 @@ async function importBridge(d,source,localFiles){
    subColor:l.subColor||style.subColor||'#ff2e7e',color:'#ffffff',
    style:l.style==='MyStyle'?'MyStyle':titleStyle,
    size:clamp(num(l.size??style.size,34),18,40),y:num(l.y??style.y,50),
-   kf:{preset:'rise',ease:'ease',from:{x:0,y:18,s:96,r:0,o:0,rx:0,ry:0},mid:{x:0,y:0,s:100,r:0,o:100,rx:0,ry:0},end:{x:0,y:-6,s:100,r:0,o:100,rx:0,ry:0}}}));
+   kf:{preset:'lyricrise',ease:'ease',from:{x:0,y:1.25,s:100,r:0,o:0,rx:0,ry:0},mid:{x:0,y:0,s:100,r:0,o:100,rx:0,ry:0},end:{x:0,y:0,s:100,r:0,o:100,rx:0,ry:0}}}));
   if(comment)state.titles.push({id:'bcc'+Date.now().toString(36),a:mainDur,b:mainDur+commentDur,
    text:String(comment.text||'COMMENT PANNUNGA').toUpperCase(),sub:'',subColor:'#ffd60a',color:'#ffffff',
    style:'Bold',size:36,y:50,
@@ -261,5 +261,5 @@ async function linkImport(){
 }
 linkImport();
 
-window.TLSBridge={importBridge,exportBridge,openDialog,version:'16.0'};
+window.TLSBridge={importBridge,exportBridge,openDialog,version:'17.0'};
 })();
