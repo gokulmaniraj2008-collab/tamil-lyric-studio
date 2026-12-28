@@ -134,3 +134,10 @@ Deploy: push to GitHub `main` → Vercel auto-deploys.
 - `bridge_pack.py spec.json outdir`: script method (fresh Pexels clips + original song + Whisper timings) trims exact media fast → pack folder `bridge.json + song.mp3 + clip-01.mp4…`.
 - Studio ⇄ Bridge → Import FULL pack: select ALL pack files together; clips/song matched by filename, loaded parallel, strict mode stops if any real media missing (no placeholder). URL media also parallel + strict.
 - Timeline: 01 song, 02 real clips, 03 caps + cursive under, black bars, end black COMMENT PANNUNGA centre. Export MP4 from studio; script MP4 remains fast perfect fallback.
+
+## v16 — Merge spacing fix (caps/cursive overlap + taller centre band)
+- Band: top 20%, height 60% (was 26%/48%) — taller centre scene, less black, black bars up/down kept. Bridge style carries `bandTop/bandHeight/subOverlap`; old projects default to new band.
+- Clip paint covers the BAND rect (was full canvas then clip = ~2x zoom/crop on band-sized pack clips).
+- Lyric: Anton caps ~8.2% width max 60% wide + Great Vibes cursive ~9.6% directly under, overlapping caps bottom, zero extra gap (script proportions 88/104px @1080). MyStyle cursive same overlap centred (was bottom-right).
+- Fonts: Google Fonts Anton + Great Vibes (free). Client 16.0.
+- Deploy: replace `studio.js`, `bridge.js`, `bridge_pack.py`, `index.html`, `cloud.js`, `README.md` -> GitHub -> Vercel, then Import FULL pack test + export. No SQL/API change.

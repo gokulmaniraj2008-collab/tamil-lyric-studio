@@ -1,5 +1,5 @@
 'use strict';
-/* v15 Muse ⇄ Studio bridge. Muse script sends one JSON (file, ?bridgeUrl=,
+/* v16 Muse ⇄ Studio bridge. Muse script sends one JSON (file, ?bridgeUrl=,
    or ?bridge=base64url) -> studio auto-creates a new cloud project with
    song/clips/lyric titles/objects/comment-end on the timeline tracks.
    Export: current project -> same JSON for Muse script. Login still required:
@@ -70,6 +70,7 @@ async function importBridge(d,source,localFiles){
   const state=TLS.initial();
   state.name=String(d.name||d.title||'Bridge Project').slice(0,80);
   state.layout=(d.layout==='full'||style.blackBars===false)?'full':'band';
+  state.bandTop=clamp(num(style.bandTop??.20),.08,.34);state.bandHeight=clamp(num(style.bandHeight??.60),.40,.80);
   state.ratio=d.ratio||'9:16';state.hd=num(d.hd,1080);
   state.transition=style.transition||'fade';
 
@@ -165,7 +166,7 @@ function exportBridge(){
  const song=s.music&&TLS.songInfo?TLS.songInfo(s.music):null;
  const comment=s.titles.find(t=>/comment/i.test(t.text)&&t.a>=cursor-6);
  return{schema:'tls-bridge/1',name:s.name,layout:s.layout,ratio:s.ratio,hd:s.hd,
-  style:{blackBars:s.layout==='band',titleStyle:s.titles[0]?.style==='MyStyle'?'mystyle':'lyric',
+  style:{blackBars:s.layout==='band',bandTop:s.bandTop??.20,bandHeight:s.bandHeight??.60,subOverlap:true,titleStyle:s.titles[0]?.style==='MyStyle'?'mystyle':'lyric',
    caps:true,cursive:true,subColor:s.titles[0]?.subColor||'#ff2e7e',size:s.titles[0]?.size||34},
   song:song?{name:song.name,mediaId:song.id,offset:s.offset,delay:s.delay,level:s.level}:null,
   clips,lyrics:s.titles.filter(t=>t!==comment).map(t=>({text:t.text,sub:t.sub,start:t.a,end:t.b,subColor:t.subColor,size:t.size,y:t.y})),
@@ -260,5 +261,5 @@ async function linkImport(){
 }
 linkImport();
 
-window.TLSBridge={importBridge,exportBridge,openDialog,version:'15.0'};
+window.TLSBridge={importBridge,exportBridge,openDialog,version:'16.0'};
 })();
