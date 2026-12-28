@@ -45,7 +45,19 @@ module.exports = async (req, res) => {
       /* Delete one media object (project delete = local + cloud + media).
          Path already validated + scoped to the signed-in user's folder. */
       const r = await supa(cfg, url, { method: 'DELETE' }, auth.token);
-      if (!r.ok && r.status !== 404) return send(res, r.status, { error: 'supabase', message: 'Media delete failed (' + r.status + ')' });
+      if (!r.ok && r.status !== 404) {
+        /* Surface the exact storage error (status + Supabase code/
+           message, never keys) so client diagnostics can show WHY
+           media cleanup is pending instead of a bare failure. */
+        let supabaseError = '';
+        try { const j = await r.json();
+          supabaseError = String(j.code || j.error || j.message || '').slice(0, 200);
+        } catch (e) { /* non-JSON storage error body */ }
+        return send(res, r.status, { error: 'media_delete_failed',
+          supabaseStatus: r.status, supabaseError,
+          message: 'Media delete failed (' + r.status
+            + (supabaseError ? ': ' + supabaseError : '') + ')' });
+      }
       return send(res, 200, { ok: true });
     }
     res.setHeader('Allow', 'GET, POST, DELETE');
