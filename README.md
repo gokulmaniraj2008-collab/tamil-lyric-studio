@@ -4,6 +4,14 @@ Free Tamil lyric video editor — mobile + desktop responsive.
 Live: https://tamil-lyric-studio.vercel.app
 Repo: https://github.com/gokulmaniraj2008-collab/tamil-lyric-studio
 
+## v9 — Multi-track timeline (VivaCut-style)
+- Numbered layer tracks 05–01: purple VFX clips (Float F2, Butterfly, Sparkle, Petals, Bokeh — timed clips, tap to change type/start/end/duplicate/delete), cutout/object track, green lyric text clips, video/photo thumbnail strip with duration labels, magenta audio track; white playhead, time ruler, zoom/scroll, selected clip white border + handles
+- Keyframe panel: Position chip with diamond, ←↑↓→ nudge, X/Y/Z Rotation ruler sliders with degrees + Scale/Opacity, add/remove mid keyframe at playhead; diamond markers on text/object clips; X/Y rotation is a 2.5D tilt (preview + export)
+- Bottom main bar: Edit clip (all 33+ tools), Text, Audio, VFX, Overlay, Keyframe, Adjust, Filters, More tools; purple EXPORT top-right, ✕ close, settings gear (export quality/canvas/layout); no trial/watermark branding (TAMIL AI REELS only)
+- "★ My Style" — the user's signature lyric style (first/default choice in Text + Blocks, default for Add Text): big white condensed caps behind the cutout character + coloured cursive sub-line front bottom-right (yellow/red/magenta/white), black bars top+bottom with character/lyric/cursive clipped inside the centre band only (rises from band bottom edge, never over black bars); seeded template scenes keep small–medium Lyric style
+- "★ My Style Rise" keyframe preset (one tap in Motion/Keyframe panel): background-removed character starts DOWN below the frame, rises UP into place with ease-out + slight settle; default entrance for boy/girl cutouts and auto-applied to characters in a scene when ★ My Style is chosen (caps behind character, cursive in front)
+- VFX clips + keyframe rotation render in preview and MP4 export (same frame painter)
+
 ## v8.1 — Projects page UI/UX polish
 - Bottom-sheet project menu (Rename with inline input, Duplicate, Save, Delete in red with confirm sheet) — no browser prompt/confirm dialogs
 - Clean 2-column mobile grid (3–4 desktop), 9:16 cards, name + "time · size" meta, visible ⋯ button, saved badge
