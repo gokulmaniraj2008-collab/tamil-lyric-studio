@@ -76,12 +76,29 @@ module.exports = async (req, res) => {
          user too (RLS delete policy must allow null — see SQL). */
       const id = new URL(req.url, 'http://x').searchParams.get('id') || '';
       if (!id || id.length > 200) return send(res, 400, { error: 'bad_id', message: 'Missing project id' });
-      const r = await supa(cfg, '/rest/v1/studio_projects?id=eq.' + encodeURIComponent(id)
-        + '&or=(user_id.eq.' + encodeURIComponent(uid) + ',user_id.is.null)',
+      const scope = '&or=(user_id.eq.' + encodeURIComponent(uid) + ',user_id.is.null)';
+      const r = await supa(cfg, '/rest/v1/studio_projects?id=eq.' + encodeURIComponent(id) + scope,
         { method: 'DELETE', headers: { ...headers, Prefer: 'return=representation' } }, auth.token);
       if (!r.ok) return send(res, r.status, { error: 'supabase', message: 'Cloud delete failed (' + r.status + ')' });
       const gone = await r.json().catch(() => []);
-      return send(res, 200, { ok: true, deleted: Array.isArray(gone) ? gone.length : 0 });
+      const deleted = Array.isArray(gone) ? gone.length : 0;
+      /* v11.6 server-side verification: re-SELECT by exact id (same
+         owner/null scope). An RLS-blocked DELETE returns 200 with
+         deleted=0 in PostgREST — previously reported as success
+         while the row stayed in the database. If a row is still
+         visible after the delete, answer 409 with deleted+remaining
+         so the client queues it and surfaces the failure instead of
+         toasting "deleted". */
+      const chk = await supa(cfg, '/rest/v1/studio_projects?id=eq.' + encodeURIComponent(id)
+        + scope + '&select=id,name,user_id', { headers }, auth.token);
+      if (!chk.ok) return send(res, 502, { error: 'delete_verify_failed', deleted,
+        message: 'Cloud delete could not be verified (' + chk.status + ')' });
+      const left = await chk.json().catch(() => []);
+      const remaining = Array.isArray(left) ? left.length : 0;
+      if (remaining > 0) return send(res, 409, { error: 'delete_unverified', deleted, remaining,
+        message: 'Database row still present after delete (deleted ' + deleted
+          + ', remaining ' + remaining + ') — check the delete RLS policy allows owner/null rows' });
+      return send(res, 200, { ok: true, deleted, remaining: 0 });
     }
     res.setHeader('Allow', 'GET, POST, DELETE');
     return send(res, 405, { error: 'method', message: 'Method not allowed' });
