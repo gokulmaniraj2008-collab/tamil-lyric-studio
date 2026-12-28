@@ -8,6 +8,8 @@
 const DEFAULT_URL='https://bgklyojukodfovlxityq.supabase.co';
 const KEY_STORE='tls_supabase_anon_key',URL_STORE='tls_supabase_url',MODE_STORE='tls_cloud_mode'; /* legacy manual-mode keys, cleaned on load */
 let directDown=false; /* /api said env not set: stop retrying this session */
+const CLIENT_VERSION='11.5';
+const versionHeaders=()=>({'X-TLS-Client-Version':CLIENT_VERSION});
 const SQL=[
 "-- Tamil Lyric Studio v11 — login + per-user cloud (run once in Supabase SQL Editor)",
 "create table if not exists public.studio_projects (",
@@ -95,25 +97,70 @@ function rowToProject(r){
      database (media first) — storage maintenance, nothing lingers;
    - empty local list never deletes anything: cloud rows merge in. */
 const isTombstone=r=>!!(r&&r.state&&r.state.__deleted);
+const sameContent=(l,c)=>l.name===c.name&&JSON.stringify(l.state||{})===JSON.stringify(c.state||{})
+ &&JSON.stringify(l.liked||[])===JSON.stringify(c.liked||[])&&!!l.saved===!!c.saved;
 function mergeProjects(local,cloudRows,deletedIds,opts){
  const lastSyncAt=(opts&&opts.lastSyncAt)||0;
  const syncAt=(opts&&opts.syncAt)||Date.now();
- const byId=new Map(),toPush=[],cloudIds=new Set(),toDelete=[],cleanup=[];
+ const byId=new Map(),toPush=[],cloudIds=new Set(),toDelete=[],cleanup=[],warnings=[];
  const dead=new Set(deletedIds||[]);
  let cloudCount=0;
- for(const p of local||[])if(!dead.has(p.id))byId.set(p.id,{...p});
+ /* Dedupe strictly by ID (never by name): duplicate local ids keep the
+    newest copy; same-name different-id projects are distinct projects
+    and only produce a diagnostic warning. */
+ for(const p of local||[]){
+  if(dead.has(p.id))continue;
+  const prev=byId.get(p.id);
+  if(prev){warnings.push({type:'duplicate-id',id:p.id,name:p.name});
+   if((p.updated||0)<=(prev.updated||0))continue}
+  byId.set(p.id,{...p});
+ }
+ const liveNames=new Map();
+ for(const p of byId.values()){
+  const k=String(p.name||'').trim().toLowerCase();
+  if(!liveNames.has(k))liveNames.set(k,[]);
+  liveNames.get(k).push(p.id);
+ }
+ for(const [name,ids] of liveNames)if(ids.length>1)
+  warnings.push({type:'duplicate-name',name,ids:[...ids]});
+ const cloudNames=new Map(); /* name -> row ids */
+ const noteCloudName=(name,id)=>{const k=String(name||'').trim().toLowerCase();
+  if(!cloudNames.has(k))cloudNames.set(k,[]);cloudNames.get(k).push(id)};
  for(const r of cloudRows||[]){
   if(isTombstone(r)||dead.has(r.id)){
+   /* Automatic cleanup must NEVER delete a row whose name matches a
+      live local project under a DIFFERENT id: that is exactly the
+      duplicate/diverged-id situation (two "Test Project" rows, live
+      "Nila" whose row was renamed) where blind cleanup destroyed the
+      only cloud copy. Explicit user delete of that exact id still
+      works via removeVerified; sync cleanup skips + warns instead.
+      A dead row whose name matches only the deleted project itself
+      (no live same-name project) still cleans up normally. */
+   const nameKey=String(r.name||'').trim().toLowerCase();
+   const liveSameName=(liveNames.get(nameKey)||[]).filter(id=>id!==r.id);
    byId.delete(r.id);
+   /* A same-name tombstone/dead row also proves identity divergence:
+      record the name so the watermark below cannot delete a live
+      same-name project under a different id. */
+   noteCloudName(r.name,r.id);
    if(!toDelete.includes(r.id))toDelete.push(r.id);
-   if(!cleanup.some(c=>c.id===r.id))cleanup.push({id:r.id,media:r.media||[]});
+   if(liveSameName.length){
+    warnings.push({type:'cleanup-skipped-name-match',id:r.id,name:r.name,liveIds:liveSameName});
+   }else if(!cleanup.some(c=>c.id===r.id))cleanup.push({id:r.id,media:r.media||[]});
    continue}
   cloudIds.add(r.id);cloudCount++;
+  noteCloudName(r.name,r.id);
   const c=rowToProject(r),l=byId.get(c.id);
   if(!l){c.cloudSyncedAt=syncAt;byId.set(c.id,c);if(c.legacy)toPush.push(c)}
   else if(c.updated>l.updated){c.cloudSyncedAt=syncAt;byId.set(c.id,{...c});if(c.legacy)toPush.push(byId.get(c.id))}
   else{const m={...l,cloud:true,legacy:c.legacy,mediaRefs:(l.mediaRefs&&l.mediaRefs.length)?l.mediaRefs:c.mediaRefs};
-   if(l.updated>c.updated||c.legacy)toPush.push(m);else m.cloudSyncedAt=syncAt;
+   /* Equal/older cloud timestamp but different name/state = diverged
+      row (e.g. row renamed by a stale editor autosave while local
+      kept the real name, both stamped the same updated ms). The old
+      merge called this "synced" and never pushed, so the database
+      permanently disagreed with the UI (Nila in UI, no Nila row).
+      Local content wins the tie and re-pushes to heal the row. */
+   if(l.updated>c.updated||c.legacy||!sameContent(l,c))toPush.push(m);else m.cloudSyncedAt=syncAt;
    byId.set(c.id,m)}
  }
  for(const p of [...byId.values()]){
@@ -123,13 +170,38 @@ function mergeProjects(local,cloudRows,deletedIds,opts){
      the cloud (no cloudSyncedAt / not cloud-flagged), or is newer than
      this device's last successful sync — those push instead. Only a
      confirmed, unedited, pre-watermark copy missing from the cloud
-     list counts as deleted on another device. */
-  const deletedElsewhere=p.cloud&&p.cloudSyncedAt&&p.updated<=p.cloudSyncedAt
+     list counts as deleted on another device.
+     v11.5 extra guard: if a cloud row with the SAME NAME exists under
+     a different id, identity has diverged — never watermark-delete
+     the local project; push it so its own row exists again and warn
+     about the duplicate name instead. */
+  /* Only counts as divergence if the same-name row belongs to an id
+     that is NOT itself a live local project. If that row is the
+     renamed row of a live local project (Nila's row renamed
+     "Test Project"), it must not resurrect a deleted Test copy. */
+  const localIds=new Set([...liveNames.values()].flat());
+  const nameDiverged=(cloudNames.get(String(p.name||'').trim().toLowerCase())||[])
+   .some(id=>id!==p.id&&!localIds.has(id));
+  const deletedElsewhere=!nameDiverged&&p.cloud&&p.cloudSyncedAt&&p.updated<=p.cloudSyncedAt
    &&lastSyncAt&&p.updated<=lastSyncAt;
   if(deletedElsewhere){byId.delete(p.id);if(!toDelete.includes(p.id))toDelete.push(p.id)}
-  else toPush.push(p);
+  else{
+   if(nameDiverged)warnings.push({type:'name-diverged-push',id:p.id,name:p.name});
+   toPush.push(p);
+  }
  }
- return {merged:[...byId.values()].sort((a,b)=>b.updated-a.updated),toPush,toDelete,cleanup,cloudCount};
+ /* Duplicate-name warning must reflect the MERGED list: a duplicate
+    pulled from the cloud (created on the other device) counts too. */
+ const mergedNames=new Map();
+ for(const p of byId.values()){
+  const k=String(p.name||'').trim().toLowerCase();
+  if(!mergedNames.has(k))mergedNames.set(k,[]);
+  mergedNames.get(k).push(p.id);
+ }
+ for(const [name,ids] of mergedNames)
+  if(ids.length>1&&!warnings.some(w=>w.type==='duplicate-name'&&w.name===name))
+   warnings.push({type:'duplicate-name',name,ids:[...ids]});
+ return {merged:[...byId.values()].sort((a,b)=>b.updated-a.updated),toPush,toDelete,cleanup,cloudCount,warnings};
 }
 function mediaIdsOf(state){
  const ids=new Set();if(!state)return[];
@@ -142,13 +214,14 @@ function mediaIdsOf(state){
 /* ---- REST (direct /api only, login cookie sent same-origin) ---- */
 async function directReq(kind,opts){
  let res;
- try{res=await fetch(kind,{credentials:'same-origin',...opts,headers:{'Content-Type':'application/json',...(opts&&opts.headers||{})}})}
+ try{res=await fetch(kind,{credentials:'same-origin',...opts,headers:{'Content-Type':'application/json',...versionHeaders(),...(opts&&opts.headers||{})}})}
  catch(e){throw Object.assign(new Error('Offline or network error'),{code:'offline'})}
  if(res.status===501||res.status===404){directDown=true;
   throw Object.assign(new Error('Direct connection not set up in Vercel yet — add SUPABASE_ANON_KEY env var'),{code:'direct501'})}
  if(!res.ok){let msg='Cloud error '+res.status;try{const j=await res.json();msg=j.message||msg;
-   if(res.status===401)msg='Sign in to use cloud save'}catch(e){}
-  throw Object.assign(new Error(msg),{code:res.status===401?'not_logged_in':'http'+res.status,status:res.status})}
+   if(res.status===401)msg='Sign in to use cloud save';
+   if(res.status===426)msg='Studio updated — refresh this page to continue syncing'}catch(e){}
+  throw Object.assign(new Error(msg),{code:res.status===401?'not_logged_in':res.status===426?'upgrade_required':'http'+res.status,status:res.status})}
  return res;
 }
 async function test(){
@@ -169,7 +242,7 @@ async function remove(id,mediaRefs){
  for(const ref of mediaRefs||[]){
   if(!ref||!ref.path)continue;
   const res=await fetch('/api/media?path='+encodeURIComponent(ref.path),
-   {method:'DELETE',credentials:'same-origin'});
+   {method:'DELETE',credentials:'same-origin',headers:versionHeaders()});
   if(!res.ok&&res.status!==404)throw Object.assign(new Error('Media delete failed'),{code:'http'+res.status});
  }
  const res=await directReq('/api/projects?id='+encodeURIComponent(id),{method:'DELETE'});
@@ -184,15 +257,21 @@ async function remove(id,mediaRefs){
    still present => throw so the caller queues it and does NOT toast
    "deleted". Returns {deleted, verified:true} only when confirmed. */
 async function removeVerified(id,mediaRefs){
+ /* Always re-list and count EVERY row carrying this id (not just when
+    the DELETE reported 0): a concurrent push from another device can
+    recreate the row after a successful delete, and deleted>0 alone
+    proved nothing in the live failure. Retry once, then throw so the
+    caller queues it and does NOT toast "deleted". */
  let r=await remove(id,mediaRefs);
- if(r.deleted>0)return {...r,verified:true};
  let rows=await list();
- if(!rows.some(row=>row.id===id))return {deleted:0,verified:true,alreadyGone:true};
+ let left=rows.filter(row=>row.id===id).length;
+ if(!left)return {...r,verified:true,alreadyGone:r.deleted===0};
  r=await remove(id,mediaRefs);
  rows=await list();
- if(!rows.some(row=>row.id===id))return {...r,verified:true,retried:true};
- throw Object.assign(new Error('Cloud delete not confirmed — project still in database'),
-  {code:'delete_unverified'});
+ left=rows.filter(row=>row.id===id).length;
+ if(!left)return {...r,verified:true,retried:true};
+ throw Object.assign(new Error('Cloud delete not confirmed — '+left+' row(s) still in database'),
+  {code:'delete_unverified',rowsLeft:left});
 }
 /* FIFO mutex queue (v11.4): sync, delete, cloud push and autosave
    persist must never interleave. The live failure was a sync whose
@@ -241,7 +320,7 @@ async function uploadMedia(p){
   const path=uid+'/'+p.id+'/'+id+'-'+safeName(item.file.name||item.name);
   try{
    const res=await fetch('/api/media?path='+encodeURIComponent(path),
-      {method:'POST',credentials:'same-origin',headers:{'Content-Type':item.file.type||'application/octet-stream'},body:item.file});
+      {method:'POST',credentials:'same-origin',headers:{'Content-Type':item.file.type||'application/octet-stream',...versionHeaders()},body:item.file});
    if(res.ok)refs.push({id,name:item.name,type:item.type,duration:item.duration||0,
     thumb:item.thumb||'',path,fileName:item.file.name||item.name,mime:item.file.type||''});
   }catch(e){/* offline / no bucket: project JSON still syncs */}
@@ -271,7 +350,7 @@ function missingMedia(p){
 
 const api={DEFAULT_URL,SQL,loggedIn,isDirect,configured,
  projectToRow,rowToProject,mergeProjects,mediaIdsOf,isTombstone,test,list,push,remove,
- removeVerified,createQueue,uploadMedia,downloadMedia,missingMedia};
+ removeVerified,createQueue,uploadMedia,downloadMedia,missingMedia,CLIENT_VERSION};
 global.TLSCloud=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

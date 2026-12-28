@@ -100,6 +100,10 @@ function ensureV6(){state.layout=state.layout||'band';
 function initial(){return {name:'Untitled Reel',clips:[],ratio:'9:16',music:null,offset:0,delay:0,level:80,ambient:85,fadeIn:0.3,fadeOut:1,repeat:false,titles:[],layout:'band',objects:[],look:'Original',intensity:100,brightness:100,contrast:100,saturation:100,transition:'fade',audioFx:'none',voiceEnhance:false,hd:1080}}
 let state=initial(),pos=0,selected=undefined,kind='clip',titleId='',objectId='',tab='Media',sub='Imported',query='',liked=new Set();
 let past=[],future=[],db,saveTimer,persistError=false,hasLoaded=false,importing=false;
+/* Editor↔project binding (v11.5): id of the project this editor state
+   belongs to. Autosave reports it; projects.js writes ONLY to that id.
+   Empty = unbound (new/cleared/deleted): autosave writes nowhere. */
+let projectId='';
 let running=false,rendering=false,muted=false,replay=true,snap=true,zoom=1,activeMedia=null,began=0,base=0,tickID=0;
 let audioCtx,outputNode,monitor,musicGain,originalGain,musicNode,exportDest,audition=null,listenId='',prepareId=0;
 const duration=()=>Math.round(state.clips.reduce((n,c)=>n+clipDur(c),0)*1e6)/1e6;
@@ -138,11 +142,13 @@ async function openLocal(){
  const [saved,files]=await Promise.all([done(op('project').get('last')),done(op('files').getAll())]);
  files.forEach(registerFile);
  if(saved&&saved.state&&Array.isArray(saved.state.clips)){
- state=saved.state;ensureV6();liked=new Set(saved.liked||[]);selected=state.clips[0]?.id;kind=state.music?'song':'clip';constrain()}
+ state=saved.state;ensureV6();liked=new Set(saved.liked||[]);
+ projectId=typeof saved.projectId==='string'?saved.projectId:'';
+ selected=state.clips[0]?.id;kind=state.music?'song':'clip';constrain()}
 }
 function saveSoon(){clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,260)}
 function storageIssue(){if(!persistError)toast('Storage is unavailable or full. Export before closing.');persistError=true}
-function saveNow(){if(!hasLoaded)return;try{window.__tlsOnSave&&window.__tlsOnSave(state,[...liked])}catch(e){}if(!db)return;try{const r=op('project','readwrite').put({state,liked:[...liked]},'last');r.onerror=storageIssue}catch(e){storageIssue()}}
+function saveNow(){if(!hasLoaded)return;try{window.__tlsOnSave&&window.__tlsOnSave(state,[...liked],projectId)}catch(e){}if(!db)return;try{const r=op('project','readwrite').put({state,liked:[...liked],projectId},'last');r.onerror=storageIssue}catch(e){storageIssue()}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){saveNow();if(rendering)cancelExport('Export stopped when the page was hidden. Keep the editor open.');else{stop();endListen()}}});
 window.addEventListener('pagehide',saveNow);
 function registerFile(data){
@@ -813,7 +819,7 @@ function projectMenu(){
  dom('projectInput').onkeydown=e=>{if(e.key==='Enter')$('[data-act=rename]').click()}
 }
 function newProject(src=''){
- function apply(){modal.close();closeTools();commit(()=>{state=initial();zoom=1;pos=0;query='';sub='Imported';
+ function apply(){modal.close();closeTools();projectId='';commit(()=>{state=initial();zoom=1;pos=0;query='';sub='Imported';
  if(src){state.clips=[newClip(src)];state.name=assets.get(src).name}
  tab='Media';kind='clip';selected=state.clips[0]?.id})}
  if(!duration())return apply();
@@ -1366,7 +1372,11 @@ window.TLS={
  initial:()=>initial(),
  snapshot(){try{if(!state.clips.length)return ''; /* empty project = blank thumb, never another project's frame */
   draw();const c=document.createElement('canvas');c.width=270;c.height=480;c.getContext('2d').drawImage(canvas,0,0,270,480);return c.toDataURL('image/jpeg',.72)}catch(e){return ''}},
- loadState(s,likedArr){stop();endListen();activeMedia=null;ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);state=copy(s);ensureV6();if(Array.isArray(likedArr))liked=new Set(likedArr);pos=0;past=[];future=[];selected=state.clips[0]?.id;kind=state.music?'song':'clip';tab='Music';constrain();refresh();saveSoon()},
+ loadState(s,likedArr,id){stop();endListen();activeMedia=null;ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);state=copy(s);ensureV6();projectId=typeof id==='string'?id:'';if(Array.isArray(likedArr))liked=new Set(likedArr);pos=0;past=[];future=[];selected=state.clips[0]?.id;kind=state.music?'song':'clip';tab='Music';constrain();refresh();saveSoon()},
+ getProjectId:()=>projectId,
+ /* Deleted/sign-out: drop editor state + binding so no autosave can
+    write the deleted project into any other project or row. */
+ clearProject(){stop();endListen();activeMedia=null;projectId='';state=initial();liked=new Set();pos=0;past=[];future=[];selected=undefined;kind='clip';ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);constrain();refresh();saveNow()},
  hasMedia:id=>assets.has(id)||songs.some(x=>x.id===id),
  async registerCloudFile(item){
   if(assets.has(item.id)||songs.some(x=>x.id===item.id))return;

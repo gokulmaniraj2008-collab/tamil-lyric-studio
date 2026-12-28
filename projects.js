@@ -7,8 +7,25 @@
 (function(){
 const home=document.getElementById('home');if(!home)return;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-function newId(){let id=uid();while(projects.some(p=>p.id===id)||deletedIds.has(id))id=uid();return id}
+/* Strong UUID project ids (v11.5): the old Date.now+6-char-random id
+   could collide across phone+browser created in the same millisecond
+   window, and identity is by id everywhere — a collision makes two
+   projects share one database row. crypto.randomUUID, with a
+   128-bit getRandomValues fallback. */
+function newId(){
+ let id='';
+ try{id=crypto.randomUUID()}catch(e){}
+ if(!id){
+  const b=new Uint8Array(16);
+  try{crypto.getRandomValues(b)}catch(e){for(let i=0;i<16;i++)b[i]=Math.floor(Math.random()*256)}
+  b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+  const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
+  id=h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+ }
+ while(projects.some(p=>p.id===id)||deletedIds.has(id))return newId();
+ return id;
+}
+const shortId=id=>String(id||'').slice(0,8);
 /* Deleted ids on this device. Kept locally (capped) so a stale sync
    list or pending autosave timer can never resurrect a deleted project.
    v11.3: the cloud database row + media are hard-deleted (storage
@@ -169,6 +186,35 @@ async function afterLogin(){
  const u=TLSAuth.user;
  if(u&&window.TLS&&TLS.toast)TLS.toast('Welcome ☁ '+(u.email||''));
 }
+/* Diagnostics (v11.5): identity is by project ID, not name — show the
+   short id per project, cloud row count and last sync so duplicate
+   names / diverged rows are visible instead of silent. */
+function duplicateNames(){
+ const byName=new Map();
+ for(const p of projects){
+  const k=String(p.name||'').trim().toLowerCase();
+  if(!byName.has(k))byName.set(k,[]);
+  byName.get(k).push(p);
+ }
+ return [...byName.values()].filter(g=>g.length>1);
+}
+function diagnosticsHTML(){
+ const dups=duplicateNames();
+ const ls=lastSyncAt();
+ let h='<h3 class="ph3">Diagnostics</h3>';
+ if(dups.length)h+='<p class="pnote">⚠ Duplicate project name'+(dups.length>1?'s':'')+': '
+  +dups.map(g=>'“'+esc(g[0].name)+'” ×'+g.length+' (ids '+g.map(p=>shortId(p.id)).join(', ')+')').join('; ')
+  +'. Same name = separate projects; delete removes only the one you tap.</p>';
+ h+='<p class="pnote">Cloud rows (database): <strong>'+(cloudCount===null?'—':cloudCount)
+  +'</strong> · Local projects: <strong>'+projects.length+'</strong> · Last sync: <strong>'
+  +(ls?new Date(ls).toLocaleString():'never')+'</strong> · Client v'
+  +esc(window.TLSCloud&&TLSCloud.CLIENT_VERSION||'?')+'</p>';
+ h+=projects.slice().sort((a,b)=>b.updated-a.updated).map(p=>
+  '<div class="prow"><span class="prowIcon">'+(p.cloud?'☁':'📱')+'</span><div><strong>'
+  +esc(p.name)+'</strong><small>id '+esc(shortId(p.id))+' · '+(p.cloud?'cloud':'local only')
+  +' · updated '+ago(p.updated)+' ago</small></div></div>').join('');
+ return h;
+}
 async function render(){
  const list=filtered();
  let body='';
@@ -195,7 +241,8 @@ async function render(){
    +'<div class="pstat"><strong>'+(window.TLS?TLS.getSongs().length:0)+'</strong><span>Songs in catalogue</span></div>'
    +'<div class="pstat"><strong>'+storage+'</strong><span>Browser storage</span></div>'
    +'<div class="pstat"><strong>'+(cloudCount===null?projects.filter(p=>p.cloud).length:cloudCount)+'</strong><span>Cloud projects (database)</span></div></div>'
-   +'<p class="pnote">Last edited: '+(projects.length?ago(Math.max(...projects.map(p=>p.updated)))+' ago':'—')+'. '+cloudStatusText()+' Delete removes the database row + cloud media directly (storage maintenance).</p>';
+   +'<p class="pnote">Last edited: '+(projects.length?ago(Math.max(...projects.map(p=>p.updated)))+' ago':'—')+'. '+cloudStatusText()+' Delete removes the database row + cloud media directly (storage maintenance).</p>'
+   +diagnosticsHTML();
  }
  const titles={projects:'Projects',saved:'Saved',insights:'Insights'};
  home.innerHTML='<div class="pwrap"><header class="ptop"><button class="ptitle" data-h="title" aria-label="Projects home">'+titles[view]+' '+icon('down')+'</button><div class="pspacer"></div>'
@@ -293,7 +340,7 @@ async function syncCloudInner(manual){
    throw Object.assign(new Error('Cloud list came back empty — sync paused to protect local projects. Tap Sync now to confirm.'),
     {code:'empty_cloud_list'});
   }
-  const {merged,toPush,toDelete,cleanup,cloudCount:cc}=TLSCloud.mergeProjects(projects,rows,deletedIds,{lastSyncAt:lastSyncAt(),syncAt});
+  const {merged,toPush,toDelete,cleanup,cloudCount:cc,warnings}=TLSCloud.mergeProjects(projects,rows,deletedIds,{lastSyncAt:lastSyncAt(),syncAt});
   cloudCount=cc;try{localStorage.setItem('tls_cloud_count',String(cc))}catch(e){}
   /* Storage maintenance: hard-delete leftover v11.2 tombstone rows and
      rows for ids deleted on this device (media first, then database
@@ -313,6 +360,7 @@ async function syncCloudInner(manual){
    markDeleted(id);await del(id);
    if(gone)await deleteLocalMedia(gone,merged);
    if(currentId===id){currentId='';localStorage.removeItem('tls_current_id')}
+   if(window.TLS&&TLS.getProjectId&&TLS.getProjectId()===id&&TLS.clearProject)TLS.clearProject();
   }
   /* A delete clicked while this sync was queued/running marked its id
      dead and filtered the array; never let the stale merge resurrect
@@ -324,6 +372,46 @@ async function syncCloudInner(manual){
    p.mediaRefs=await TLSCloud.uploadMedia(p);
    if(deletedIds.has(p.id))continue;
    await TLSCloud.push(p);p.cloud=true;p.legacy=false;p.cloudSyncedAt=Date.now();await put(p);
+  }
+  /* Push verification (v11.5): re-list the database and confirm every
+     local cloud project actually has a row with its id AND its name.
+     The live failure had Nila flagged cloud in the UI with NO Nila
+     row (row renamed/diverged) while sync reported success. Missing
+     or name-diverged rows are re-pushed once and re-verified; still
+     wrong => sync FAILS (status error, watermark not advanced)
+     instead of toasting "synced" over a diverged database. A row
+     newer than local wins instead (renamed on another device). */
+  {
+   let verifyRows=await TLSCloud.list();
+   const rowById=new Map(verifyRows.map(r=>[r.id,r]));
+   let healed=false;
+   for(const p of projects){
+    if(deletedIds.has(p.id)||!p.cloud)continue;
+    const row=rowById.get(p.id);
+    if(row&&row.name===p.name)continue;
+    const rowAt=row?Date.parse(row.updated_at)||0:0;
+    if(row&&rowAt>p.updated){
+     const c=TLSCloud.rowToProject(row);c.cloudSyncedAt=Date.now();
+     Object.assign(p,c);await put(p);healed=true;continue;
+    }
+    p.mediaRefs=await TLSCloud.uploadMedia(p);
+    if(deletedIds.has(p.id))continue;
+    await TLSCloud.push(p);p.cloudSyncedAt=Date.now();await put(p);healed=true;
+   }
+   if(healed)verifyRows=await TLSCloud.list();
+   const finalById=new Map(verifyRows.map(r=>[r.id,r]));
+   const bad=projects.filter(p=>!deletedIds.has(p.id)&&p.cloud
+    &&(!finalById.has(p.id)||finalById.get(p.id).name!==p.name));
+   cloudCount=verifyRows.filter(r=>!TLSCloud.isTombstone(r)&&!deletedIds.has(r.id)).length;
+   try{localStorage.setItem('tls_cloud_count',String(cloudCount))}catch(e){}
+   if(bad.length)throw Object.assign(
+    new Error('Cloud verify failed: '+bad.map(p=>'“'+p.name+'”').join(', ')
+     +' not confirmed in database — tap Sync now to retry'),
+    {code:'verify_failed'});
+   if(warnings&&warnings.length&&manual)
+    TLS.toast('⚠ '+warnings.map(w=>w.type==='duplicate-name'
+     ?'Duplicate name “'+w.name+'” ×'+w.ids.length
+     :w.type).join('; '));
   }
   /* Watermark only advances after a fully successful sync. */
   try{localStorage.setItem('tls_last_sync_at',String(syncAt))}catch(e){}
@@ -355,8 +443,19 @@ function deleteLocalMedia(p,remaining){
   }catch(e){resolve()}
  });
 }
-function persistCurrent(state,liked,withThumb){
- const id=currentId; /* capture at call time, not when the queue runs */
+function persistCurrent(state,liked,withThumb,forId){
+ /* Editor↔project binding (v11.5 root-cause fix): the editor state
+    carries the id of the project it was loaded from. Autosave writes
+    ONLY to that id. The old code wrote whatever the editor held into
+    currentId — after deleting the open project (editor still titled
+    "Test Project", currentId cleared, then init auto-assigned the
+    newest remaining project), autosave overwrote that project's
+    name/state and pushed it, renaming its database row to
+    "Test Project" and erasing e.g. the Nila row. No binding / dead
+    binding / mismatched binding = no write, ever. */
+ const id=forId||'';
+ if(!id||deletedIds.has(id))return Promise.resolve();
+ if(currentId&&id!==currentId)return Promise.resolve();
  if(!id||deletedIds.has(id))return Promise.resolve();
  return enqueue(async()=>{
   if(deletedIds.has(id))return; /* deleted while queued: never resurrect */
@@ -389,7 +488,7 @@ function persistCurrent(state,liked,withThumb){
   await put(p);scheduleCloud(p);
  });
 }
-window.__tlsOnSave=(state,liked)=>{persistCurrent(state,liked,true).catch(()=>{})};
+window.__tlsOnSave=(state,liked,forId)=>{persistCurrent(state,liked,true,forId).catch(()=>{})};
 async function openProject(p){
  currentId=p.id;localStorage.setItem('tls_current_id',currentId);
  if(window.TLSCloud&&TLSCloud.configured()&&p.mediaRefs&&p.mediaRefs.length){
@@ -397,7 +496,7 @@ async function openProject(p){
   if(n)TLS.toast('Restored '+n+' media file'+(n===1?'':'s')+' from cloud ☁');
  }
  const missing=window.TLSCloud?TLSCloud.missingMedia(p):[];
- TLS.loadState(p.state,p.liked||[]);hide();
+ TLS.loadState(p.state,p.liked||[],p.id);hide();
  if(missing.length)setTimeout(()=>TLS.toast('Some media is on your other device — re-import it here, or set up the studio-media bucket'),600);
 }
 async function createFrom(state){
@@ -406,7 +505,9 @@ async function createFrom(state){
     canvas frame onto the new card (shared-thumbnail bug). */
  const s=JSON.parse(JSON.stringify(state));s.name=cleanName(s.name);
  const p={id:newId(),name:s.name,state:s,liked:[...TLS.getLiked()],updated:Date.now(),saved:false,thumb:'',mediaRefs:[],cloud:false,cloudSyncedAt:null};
+ const dupName=projects.some(x=>x.name.trim().toLowerCase()===p.name.trim().toLowerCase());
  await enqueue(async()=>{projects.push(p);await put(p);scheduleCloud(p)});
+ if(dupName&&window.TLS&&TLS.toast)TLS.toast('⚠ Another project is also named “'+p.name+'” — they are separate projects');
  await openProject(p);
 }
 
@@ -430,6 +531,7 @@ function ensureSheet(){
   else if(a==='signOut'){
    closeSheet();await TLSAuth.signOut();
    projects=[];currentId='';localStorage.removeItem('tls_current_id');
+   if(window.TLS&&TLS.clearProject)TLS.clearProject();
    authMode='signin';authError='';home.hidden=false;renderLogin();
    TLS.toast('Signed out');
   }
@@ -472,6 +574,10 @@ function ensureSheet(){
    markDeleted(snap.id);
    projects=projects.filter(x=>x.id!==snap.id);
    if(currentId===snap.id){currentId='';localStorage.removeItem('tls_current_id')}
+   /* Clear the editor too: if it still holds the deleted project
+      (title/state), its autosave must have nothing to write anywhere. */
+   if(window.TLS&&TLS.getProjectId&&TLS.getProjectId()===snap.id&&TLS.clearProject)
+    TLS.clearProject();
    closeSheet();render();
    await enqueue(async()=>{
     await del(snap.id);
@@ -541,7 +647,7 @@ async function saveRename(p){
   const t=projects.find(x=>x.id===id);if(!t||deletedIds.has(id))return;
   t.name=n;if(t.state)t.state.name=n;t.updated=Date.now();
   await put(t);scheduleCloud(t);
-  if(id===currentId&&t.state)TLS.loadState(t.state,t.liked||[]);
+  if(id===currentId&&t.state)TLS.loadState(t.state,t.liked||[],id);
   render();TLS.toast('Renamed to “'+n+'”');
  });
 }
@@ -612,8 +718,9 @@ home.addEventListener('click',async e=>{
  else if(a==='menu'){const p=projects.find(x=>x.id===id);if(p)openMenu(p)}
 });
 document.getElementById('homeBtn')?.addEventListener('click',async()=>{
- try{await persistCurrent(TLS.getState(),TLS.getLiked(),true)}catch(e){}
- lastThumb=0;try{await persistCurrent(TLS.getState(),TLS.getLiked(),true)}catch(e){}
+ const boundId=window.TLS&&TLS.getProjectId?TLS.getProjectId():'';
+ try{await persistCurrent(TLS.getState(),TLS.getLiked(),true,boundId)}catch(e){}
+ lastThumb=0;try{await persistCurrent(TLS.getState(),TLS.getLiked(),true,boundId)}catch(e){}
  view='projects';show();
 });
 document.addEventListener('keydown',e=>{
@@ -630,10 +737,18 @@ document.addEventListener('keydown',e=>{
  try{await loadLocal()}catch(e){home.hidden=true;return}
  const wait=setInterval(async()=>{
   if(!window.TLS||!TLS.ready())return;clearInterval(wait);
-  if(!projects.length){
-   currentId='';localStorage.removeItem('tls_current_id'); /* clean studio: no seeded/inbuilt project */
-  }else if(!projects.some(p=>p.id===currentId)){
-   currentId=projects.slice().sort((a,b)=>b.updated-a.updated)[0].id;localStorage.setItem('tls_current_id',currentId);
+  /* Never auto-assign currentId to the newest project: after a delete
+     that pointed autosave at an unrelated project while the editor
+     still held the deleted project's state (row-rename bug). A
+     missing/dead currentId stays empty until the user opens one, and
+     an editor bound to a dead/missing/mismatched id is cleared. */
+  if(!projects.some(p=>p.id===currentId)){
+   currentId='';localStorage.removeItem('tls_current_id');
+  }
+  const boundId=window.TLS&&TLS.getProjectId?TLS.getProjectId():'';
+  if(boundId&&(deletedIds.has(boundId)||!projects.some(p=>p.id===boundId)||boundId!==currentId)){
+   if(window.TLS&&TLS.clearProject)TLS.clearProject();
+   if(boundId!==currentId){/* editor held another project's state: unbind only */}
   }
   loaded=true;show();setCloudStatus(cloudStatus);
   if(window.TLSCloud&&TLSCloud.configured())syncCloud(false);
@@ -642,7 +757,7 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('offline',()=>{if(window.TLSCloud&&TLSCloud.configured())setCloudStatus('offline')});
 window.addEventListener('online',()=>{if(window.TLSCloud&&TLSCloud.configured())syncCloud(false)});
 document.getElementById('cloudPill')?.addEventListener('click',async()=>{
- try{await persistCurrent(TLS.getState(),TLS.getLiked(),true)}catch(e){}
+ try{await persistCurrent(TLS.getState(),TLS.getLiked(),true,window.TLS&&TLS.getProjectId?TLS.getProjectId():'')}catch(e){}
  view='projects';show();openCloud();
 });
 })();
