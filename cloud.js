@@ -36,7 +36,7 @@ const SQL=[
 "create policy \"studio owner select\" on public.studio_projects for select to authenticated using (user_id is null or auth.uid()::text = user_id);",
 "create policy \"studio owner insert\" on public.studio_projects for insert to authenticated with check (auth.uid()::text = user_id);",
 "create policy \"studio owner update\" on public.studio_projects for update to authenticated using (user_id is null or auth.uid()::text = user_id) with check (auth.uid()::text = user_id);",
-"create policy \"studio owner delete\" on public.studio_projects for delete to authenticated using (auth.uid()::text = user_id);",
+"create policy \"studio owner delete\" on public.studio_projects for delete to authenticated using (user_id is null or auth.uid()::text = user_id);",
 "",
 "-- Media files: create private bucket first:",
 "-- Dashboard > Storage > New bucket > name: studio-media (private), then run:",
@@ -73,31 +73,57 @@ function rowToProject(r){
   legacy:!r.user_id};
 }
 /* Latest updated_at wins. Returns merged list + projects to push.
-   Push rules (v11.1 sync fix):
-   - local project missing from the cloud list is pushed even if its local
-     cloud flag is set (flag may predate login / row may be legacy null-owner
-     and invisible to the per-user list — re-push claims it for this account);
-   - legacy cloud rows (user_id null) pulled from the server are pushed back
-     once so the server stamps this account as owner;
-   - empty local list never deletes anything: cloud rows always merge in. */
+   v11.3 direct database delete (storage maintenance): deleting hard-
+   deletes the studio_projects row + media objects — no tombstone row
+   is left in the database. Resurrection from a stale copy on another
+   device is prevented by sync watermarks instead:
+   - every project records cloudSyncedAt when a push/pull confirms it
+     is in the cloud, and the device records lastSyncAt after each
+     successful sync;
+   - a local project that WAS cloud-synced (cloudSyncedAt set, no edit
+     since: updated <= cloudSyncedAt), is older than lastSyncAt, and is
+     now MISSING from the cloud list was deleted on another device:
+     drop the local copy, do not re-push;
+   - a brand-new never-synced local project (no cloudSyncedAt) missing
+     from the cloud still pushes; a synced project edited since its
+     last sync (updated > cloudSyncedAt) also pushes (newer edit wins);
+   - first sync on a device (lastSyncAt 0) never deletes local copies,
+     so pre-login/legacy projects still migrate + claim as in v11.1;
+   - legacy cloud rows (user_id null) are pushed back once to claim;
+   - leftover v11.2 tombstone rows / rows for locally-deleted ids are
+     returned in `cleanup` so the caller hard-deletes them from the
+     database (media first) — storage maintenance, nothing lingers;
+   - empty local list never deletes anything: cloud rows merge in. */
 const isTombstone=r=>!!(r&&r.state&&r.state.__deleted);
-function mergeProjects(local,cloudRows,deletedIds){
- const byId=new Map(),toPush=[],cloudIds=new Set(),toDelete=[];
+function mergeProjects(local,cloudRows,deletedIds,opts){
+ const lastSyncAt=(opts&&opts.lastSyncAt)||0;
+ const syncAt=(opts&&opts.syncAt)||Date.now();
+ const byId=new Map(),toPush=[],cloudIds=new Set(),toDelete=[],cleanup=[];
  const dead=new Set(deletedIds||[]);
+ let cloudCount=0;
  for(const p of local||[])if(!dead.has(p.id))byId.set(p.id,{...p});
  for(const r of cloudRows||[]){
-  /* Tombstone row = project deleted on another device: drop the local
-     copy too, never re-push it (delete everywhere, no resurrection). */
-  if(isTombstone(r)||dead.has(r.id)){byId.delete(r.id);if(!toDelete.includes(r.id))toDelete.push(r.id);continue}
-  cloudIds.add(r.id);
+  if(isTombstone(r)||dead.has(r.id)){
+   byId.delete(r.id);
+   if(!toDelete.includes(r.id))toDelete.push(r.id);
+   if(!cleanup.some(c=>c.id===r.id))cleanup.push({id:r.id,media:r.media||[]});
+   continue}
+  cloudIds.add(r.id);cloudCount++;
   const c=rowToProject(r),l=byId.get(c.id);
-  if(!l){byId.set(c.id,c);if(c.legacy)toPush.push(c)}
-  else if(c.updated>l.updated){byId.set(c.id,{...c});if(c.legacy)toPush.push(byId.get(c.id))}
-  else{byId.set(c.id,{...l,cloud:true,legacy:c.legacy,mediaRefs:(l.mediaRefs&&l.mediaRefs.length)?l.mediaRefs:c.mediaRefs});
-   if(l.updated>c.updated||c.legacy)toPush.push(byId.get(c.id))}
+  if(!l){c.cloudSyncedAt=syncAt;byId.set(c.id,c);if(c.legacy)toPush.push(c)}
+  else if(c.updated>l.updated){c.cloudSyncedAt=syncAt;byId.set(c.id,{...c});if(c.legacy)toPush.push(byId.get(c.id))}
+  else{const m={...l,cloud:true,legacy:c.legacy,mediaRefs:(l.mediaRefs&&l.mediaRefs.length)?l.mediaRefs:c.mediaRefs};
+   if(l.updated>c.updated||c.legacy)toPush.push(m);else m.cloudSyncedAt=syncAt;
+   byId.set(c.id,m)}
  }
- for(const p of byId.values())if(!cloudIds.has(p.id)&&!toPush.includes(p))toPush.push(p);
- return {merged:[...byId.values()].sort((a,b)=>b.updated-a.updated),toPush,toDelete};
+ for(const p of [...byId.values()]){
+  if(cloudIds.has(p.id)||toPush.includes(p))continue;
+  const deletedElsewhere=p.cloudSyncedAt&&p.updated<=p.cloudSyncedAt
+   &&lastSyncAt&&p.updated<=lastSyncAt;
+  if(deletedElsewhere){byId.delete(p.id);if(!toDelete.includes(p.id))toDelete.push(p.id)}
+  else toPush.push(p);
+ }
+ return {merged:[...byId.values()].sort((a,b)=>b.updated-a.updated),toPush,toDelete,cleanup,cloudCount};
 }
 function mediaIdsOf(state){
  const ids=new Set();if(!state)return[];
@@ -126,12 +152,13 @@ async function list(){
  const res=await directReq('/api/projects',{method:'GET'});return res.json()}
 async function push(p){
  return directReq('/api/projects',{method:'POST',body:JSON.stringify(projectToRow(p))})}
-/* Delete everywhere: media objects first, then replace the cloud row
-   with a tiny tombstone ({__deleted:true}, no name/thumb/state/media)
-   instead of hard-deleting it. A hard delete would let another device
-   that still has a local copy re-push ("resurrect") the project on its
-   next sync; the tombstone tells every device to drop its local copy.
-   Throws on failure so the caller can queue + retry (offline). */
+/* Delete everywhere + database (v11.3, storage maintenance): media
+   objects first, then HARD DELETE the studio_projects row via
+   DELETE /api/projects?id= (owner-scoped server-side). No tombstone
+   row is left taking database space. Other devices drop their stale
+   local copy via the cloudSyncedAt/lastSyncAt watermark merge above
+   instead of resurrecting it. Throws on failure so the caller can
+   queue + retry (offline). */
 async function remove(id,mediaRefs){
  for(const ref of mediaRefs||[]){
   if(!ref||!ref.path)continue;
@@ -139,9 +166,7 @@ async function remove(id,mediaRefs){
    {method:'DELETE',credentials:'same-origin'});
   if(!res.ok&&res.status!==404)throw Object.assign(new Error('Media delete failed'),{code:'http'+res.status});
  }
- return directReq('/api/projects',{method:'POST',body:JSON.stringify({
-  id,name:'',state:{__deleted:true},liked:[],saved:false,thumb:null,media:[],
-  updated_at:new Date().toISOString()})});
+ return directReq('/api/projects?id='+encodeURIComponent(id),{method:'DELETE'});
 }
 
 /* ---- media in Storage bucket `studio-media` (optional, graceful) ---- */
