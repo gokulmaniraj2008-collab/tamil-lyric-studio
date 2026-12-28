@@ -495,3 +495,22 @@ details[open] summary:after{transform:rotate(225deg)}
 .pcloudDetails .psheetBtn{width:100%;margin-top:10px}
 .cloudPill{background:#ffffff14;color:#7dd3fc;border:1px solid #ffffff22;border-radius:999px;padding:7px 12px;font-weight:700;font-size:.85rem;cursor:pointer;white-space:nowrap}
 .cloudPill:active{transform:scale(.96)}
+
+/* v11 login (compact, Edits-style dark) */
+.plogin{min-height:100dvh;display:grid;place-items:center;padding:20px 16px;box-sizing:border-box}
+.ploginCard{width:min(360px,100%);text-align:center}
+.ploginLogo{font-size:44px;line-height:1}
+.ploginCard h1{font-size:1.45rem;margin:12px 0 4px}
+.ploginSub{color:#9a9aa8;margin:0 0 18px}
+.ploginError{background:#e5484d22;border:1px solid #e5484d66;color:#ffb3b8;border-radius:12px;padding:10px 12px;font-size:.92rem;line-height:1.45}
+.ploginCard form{display:grid;gap:10px;margin-top:6px}
+.ploginCard input{box-sizing:border-box;width:100%;min-height:52px;background:#1a1a21;border:1px solid #ffffff24;border-radius:14px;color:#f5f5f7;padding:0 16px;font-size:1rem;outline:none}
+.ploginCard input:focus{border-color:#ffd60a}
+.ploginBtn{box-sizing:border-box;width:100%;min-height:52px;border:0;border-radius:14px;background:#26262f;color:#f2f2f6;font-size:1rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px;margin-top:10px}
+.ploginBtn.primary{background:#fff;color:#111;margin-top:2px}
+.ploginBtn:active{transform:scale(.98)}
+.ploginBtn[disabled]{opacity:.55}
+.ploginBtn .gMark{width:22px;height:22px;border-radius:50%;background:#fff;color:#4285f4;display:grid;place-items:center;font-weight:800;font-size:.95rem}
+.ploginToggle{background:none;border:0;color:#7dd3fc;font-size:.95rem;font-weight:650;cursor:pointer;padding:14px 8px 4px}
+button.pavatar{cursor:pointer;color:#fff;font-weight:800}
+.pavatar.big{width:48px;height:48px;font-size:20px;margin-left:0}

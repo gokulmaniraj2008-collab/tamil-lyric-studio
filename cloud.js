@@ -1,14 +1,15 @@
 'use strict';
-/* Cloud save — v10.1 Vercel direct connection (default, auto-on).
+/* Cloud save — v11 login + Vercel direct connection.
    Same-origin /api/projects + /api/media (Vercel serverless) hold the
-   Supabase key server-side in env vars — no key paste on phone/browser,
-   key never reaches the client. Manual anon-key mode remains as fallback
-   in settings. Offline / direct not configured = local IndexedDB fallback. */
+   Supabase key server-side; login session is in httpOnly cookies and
+   projects/media are scoped to the signed-in user. Guest mode = local
+   IndexedDB only, cloud off. Offline = local fallback, sync on reconnect. */
 (function(global){
 const DEFAULT_URL='https://bgklyojukodfovlxityq.supabase.co';
-const KEY_STORE='tls_supabase_anon_key',URL_STORE='tls_supabase_url',MODE_STORE='tls_cloud_mode';
+const KEY_STORE='tls_supabase_anon_key',URL_STORE='tls_supabase_url',MODE_STORE='tls_cloud_mode'; /* legacy manual-mode keys, cleaned on load */
 let directDown=false; /* /api said env not set: stop retrying this session */
 const SQL=[
+"-- Tamil Lyric Studio v11 — login + per-user cloud (run once in Supabase SQL Editor)",
 "create table if not exists public.studio_projects (",
 "  id text primary key,",
 "  name text not null,",
@@ -19,37 +20,46 @@ const SQL=[
 "  media jsonb not null default '[]'::jsonb,",
 "  updated_at timestamptz not null default now()",
 ");",
+"alter table public.studio_projects add column if not exists user_id text;",
+"create index if not exists studio_projects_user_idx on public.studio_projects (user_id, updated_at desc);",
 "alter table public.studio_projects enable row level security;",
+"-- remove old open anon access; only the signed-in owner can touch rows",
 "drop policy if exists \"studio anon select\" on public.studio_projects;",
 "drop policy if exists \"studio anon insert\" on public.studio_projects;",
 "drop policy if exists \"studio anon update\" on public.studio_projects;",
 "drop policy if exists \"studio anon delete\" on public.studio_projects;",
-"create policy \"studio anon select\" on public.studio_projects for select to anon using (true);",
-"create policy \"studio anon insert\" on public.studio_projects for insert to anon with check (true);",
-"create policy \"studio anon update\" on public.studio_projects for update to anon using (true) with check (true);",
-"create policy \"studio anon delete\" on public.studio_projects for delete to anon using (true);",
+"drop policy if exists \"studio owner select\" on public.studio_projects;",
+"drop policy if exists \"studio owner insert\" on public.studio_projects;",
+"drop policy if exists \"studio owner update\" on public.studio_projects;",
+"drop policy if exists \"studio owner delete\" on public.studio_projects;",
+"create policy \"studio owner select\" on public.studio_projects for select to authenticated using (auth.uid()::text = user_id);",
+"create policy \"studio owner insert\" on public.studio_projects for insert to authenticated with check (auth.uid()::text = user_id);",
+"create policy \"studio owner update\" on public.studio_projects for update to authenticated using (auth.uid()::text = user_id) with check (auth.uid()::text = user_id);",
+"create policy \"studio owner delete\" on public.studio_projects for delete to authenticated using (auth.uid()::text = user_id);",
 "",
-"-- Optional: media files (MP3/images) in Storage. Create bucket first:",
+"-- Media files: create private bucket first:",
 "-- Dashboard > Storage > New bucket > name: studio-media (private), then run:",
 "drop policy if exists \"studio media select\" on storage.objects;",
 "drop policy if exists \"studio media insert\" on storage.objects;",
 "drop policy if exists \"studio media update\" on storage.objects;",
 "drop policy if exists \"studio media delete\" on storage.objects;",
-"create policy \"studio media select\" on storage.objects for select to anon using (bucket_id='studio-media');",
-"create policy \"studio media insert\" on storage.objects for insert to anon with check (bucket_id='studio-media');",
-"create policy \"studio media update\" on storage.objects for update to anon using (bucket_id='studio-media') with check (bucket_id='studio-media');",
-"create policy \"studio media delete\" on storage.objects for delete to anon using (bucket_id='studio-media');"
+"drop policy if exists \"studio media owner select\" on storage.objects;",
+"drop policy if exists \"studio media owner insert\" on storage.objects;",
+"drop policy if exists \"studio media owner update\" on storage.objects;",
+"drop policy if exists \"studio media owner delete\" on storage.objects;",
+"create policy \"studio media owner select\" on storage.objects for select to authenticated using (bucket_id='studio-media' and (storage.foldername(name))[1] = auth.uid()::text);",
+"create policy \"studio media owner insert\" on storage.objects for insert to authenticated with check (bucket_id='studio-media' and (storage.foldername(name))[1] = auth.uid()::text);",
+"create policy \"studio media owner update\" on storage.objects for update to authenticated using (bucket_id='studio-media' and (storage.foldername(name))[1] = auth.uid()::text) with check (bucket_id='studio-media' and (storage.foldername(name))[1] = auth.uid()::text);",
+"create policy \"studio media owner delete\" on storage.objects for delete to authenticated using (bucket_id='studio-media' and (storage.foldername(name))[1] = auth.uid()::text);"
 ].join('\n');
 
 function store(){try{return global.localStorage}catch(e){return null}}
-function getKey(){const s=store();return s?(s.getItem(KEY_STORE)||'').trim():''}
-function setKey(k){const s=store();if(!s)return;if(k)s.setItem(KEY_STORE,k.trim());else s.removeItem(KEY_STORE)}
-function getUrl(){const s=store();return ((s&&s.getItem(URL_STORE))||DEFAULT_URL).replace(/\/+$/,'')}
-function setUrl(u){const s=store();if(!s)return;u=(u||'').trim().replace(/\/+$/,'');if(u&&u!==DEFAULT_URL)s.setItem(URL_STORE,u);else s.removeItem(URL_STORE)}
-function getMode(){const s=store();const m=s&&s.getItem(MODE_STORE);return m==='manual'?'manual':'direct'}
-function setMode(m){const s=store();if(!s)return;if(m==='manual')s.setItem(MODE_STORE,'manual');else s.removeItem(MODE_STORE);directDown=false}
-const isDirect=()=>getMode()==='direct'&&!directDown;
-const configured=()=>isDirect()||!!getKey();
+/* Legacy manual anon-key mode removed in v11 (login + Vercel direct only):
+   wipe any stored key so it cannot linger in the browser. */
+(function(){const s=store();if(s){s.removeItem(KEY_STORE);s.removeItem(URL_STORE);s.removeItem(MODE_STORE)}})();
+const loggedIn=()=>!!(global.TLSAuth&&TLSAuth.user);
+const isDirect=()=>!directDown;
+const configured=()=>loggedIn()&&!directDown;
 
 /* ---- pure conversions / merge (unit-testable) ---- */
 function projectToRow(p){
@@ -82,59 +92,27 @@ function mediaIdsOf(state){
  return [...ids];
 }
 
-/* ---- REST ---- */
+/* ---- REST (direct /api only, login cookie sent same-origin) ---- */
 async function directReq(kind,opts){
  let res;
- try{res=await fetch(kind,{...opts,headers:{'Content-Type':'application/json',...(opts&&opts.headers||{})}})}
+ try{res=await fetch(kind,{credentials:'same-origin',...opts,headers:{'Content-Type':'application/json',...(opts&&opts.headers||{})}})}
  catch(e){throw Object.assign(new Error('Offline or network error'),{code:'offline'})}
  if(res.status===501||res.status===404){directDown=true;
   throw Object.assign(new Error('Direct connection not set up in Vercel yet — add SUPABASE_ANON_KEY env var'),{code:'direct501'})}
- if(!res.ok){let msg='Cloud error '+res.status;try{const j=await res.json();msg=j.message||msg}catch(e){}
-  throw Object.assign(new Error(msg),{code:'http'+res.status,status:res.status})}
+ if(!res.ok){let msg='Cloud error '+res.status;try{const j=await res.json();msg=j.message||msg;
+   if(res.status===401)msg='Sign in to use cloud save'}catch(e){}
+  throw Object.assign(new Error(msg),{code:res.status===401?'not_logged_in':'http'+res.status,status:res.status})}
  return res;
 }
-async function req(path,opts,keyOverride){
- const key=(keyOverride!==undefined?keyOverride:getKey());
- if(!key)throw Object.assign(new Error('No cloud key set'),{code:'nokey'});
- let res;
- try{
-  res=await fetch(getUrl()+path,{...opts,headers:{apikey:key,Authorization:'Bearer '+key,
-   'Content-Type':'application/json',...(opts&&opts.headers||{})}});
- }catch(e){throw Object.assign(new Error('Offline or network error'),{code:'offline'})}
- if(!res.ok){
-  let msg='Cloud error '+res.status;try{const j=await res.json();msg=j.message||j.hint||msg;
-   if(j.code==='PGRST205'||/studio_projects/.test(msg)&&res.status===404)msg='Table missing — run the SQL setup once in Supabase';
-  }catch(e){}
-  if(res.status===401||res.status===403)msg='Key rejected — check the anon key';
-  throw Object.assign(new Error(msg),{code:'http'+res.status,status:res.status});
- }
- return res;
-}
-async function test(keyOverride){
- if(keyOverride===undefined&&isDirect()){
-  const res=await directReq('/api/projects?ping=1',{method:'GET'});
-  await res.json().catch(()=>[]);return true}
- const res=await req('/rest/v1/studio_projects?select=id&limit=1',{method:'GET'},keyOverride);
- await res.json().catch(()=>[]);
- return true;
-}
+async function test(){
+ const res=await directReq('/api/projects?ping=1',{method:'GET'});
+ await res.json().catch(()=>[]);return true}
 async function list(){
- if(isDirect()){const res=await directReq('/api/projects',{method:'GET'});return res.json()}
- const res=await req('/rest/v1/studio_projects?select=*&order=updated_at.desc',{method:'GET'});
- return res.json();
-}
+ const res=await directReq('/api/projects',{method:'GET'});return res.json()}
 async function push(p){
- if(isDirect())return directReq('/api/projects',{method:'POST',body:JSON.stringify(projectToRow(p))});
- const res=await req('/rest/v1/studio_projects',{method:'POST',
-  headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
-  body:JSON.stringify(projectToRow(p))});
- return res;
-}
+ return directReq('/api/projects',{method:'POST',body:JSON.stringify(projectToRow(p))})}
 async function remove(id){
- if(isDirect())return directReq('/api/projects?id='+encodeURIComponent(id),{method:'DELETE'});
- return req('/rest/v1/studio_projects?id=eq.'+encodeURIComponent(id),{method:'DELETE',
-  headers:{Prefer:'return=minimal'}});
-}
+ return directReq('/api/projects?id='+encodeURIComponent(id),{method:'DELETE'})}
 
 /* ---- media in Storage bucket `studio-media` (optional, graceful) ---- */
 function localFiles(){
@@ -161,15 +139,12 @@ async function uploadMedia(p){
  for(const id of want){
   const item=files.find(f=>f.id===id);
   if(!item||!item.file)continue;
-  if(item.file.size>(isDirect()?4:50)*1048576)continue; /* Vercel body cap / free-tier cap */
-  const path=p.id+'/'+id+'-'+safeName(item.file.name||item.name);
+  if(item.file.size>4*1048576)continue; /* Vercel body cap */
+  const uid=global.TLSAuth&&TLSAuth.user&&TLSAuth.user.id;if(!uid)break;
+  const path=uid+'/'+p.id+'/'+id+'-'+safeName(item.file.name||item.name);
   try{
-   const res=isDirect()
-    ?await fetch('/api/media?path='+encodeURIComponent(path),
-      {method:'POST',headers:{'Content-Type':item.file.type||'application/octet-stream'},body:item.file})
-    :await fetch(getUrl()+'/storage/v1/object/studio-media/'+path.split('/').map(encodeURIComponent).join('/'),
-      {method:'POST',headers:{apikey:getKey(),Authorization:'Bearer '+getKey(),'x-upsert':'true',
-       'Content-Type':item.file.type||'application/octet-stream'},body:item.file});
+   const res=await fetch('/api/media?path='+encodeURIComponent(path),
+      {method:'POST',credentials:'same-origin',headers:{'Content-Type':item.file.type||'application/octet-stream'},body:item.file});
    if(res.ok)refs.push({id,name:item.name,type:item.type,duration:item.duration||0,
     thumb:item.thumb||'',path,fileName:item.file.name||item.name,mime:item.file.type||''});
   }catch(e){/* offline / no bucket: project JSON still syncs */}
@@ -183,10 +158,7 @@ async function downloadMedia(p,register){
   if(global.TLS&&TLS.hasMedia&&TLS.hasMedia(ref.id))continue;
   try{
    if(!configured())break;
-   const res=isDirect()
-    ?await fetch('/api/media?path='+encodeURIComponent(ref.path))
-    :await fetch(getUrl()+'/storage/v1/object/studio-media/'+ref.path.split('/').map(encodeURIComponent).join('/'),
-      {headers:{apikey:getKey(),Authorization:'Bearer '+getKey()}});
+   const res=await fetch('/api/media?path='+encodeURIComponent(ref.path),{credentials:'same-origin'});
    if(!res.ok)continue;
    const blob=await res.blob();
    const file=new File([blob],ref.fileName||ref.name||ref.id,{type:ref.mime||blob.type});
@@ -200,7 +172,7 @@ function missingMedia(p){
  return mediaIdsOf(p.state).filter(id=>!(global.TLS&&TLS.hasMedia&&TLS.hasMedia(id)));
 }
 
-const api={DEFAULT_URL,SQL,getKey,setKey,getUrl,setUrl,getMode,setMode,isDirect,configured,
+const api={DEFAULT_URL,SQL,loggedIn,isDirect,configured,
  projectToRow,rowToProject,mergeProjects,mediaIdsOf,test,list,push,remove,
  uploadMedia,downloadMedia,missingMedia};
 global.TLSCloud=api;

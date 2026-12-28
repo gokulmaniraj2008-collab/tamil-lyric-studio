@@ -1,13 +1,15 @@
 'use strict';
-/* Projects home (Edits-style) — v8.1 polish + v10 cloud save (Supabase).
-   Local IndexedDB always works; cloud syncs when an anon key is set in the
-   cloud settings sheet. Latest updated_at wins; offline falls back to local. */
+/* Projects home (Edits-style) — v11 login required (no guest mode).
+   Sign in (email/password or Google) via /api/auth; projects sync to the
+   account through Vercel direct cloud, scoped per user. Existing local
+   projects migrate into the account on first login (sync merge pushes
+   them). IndexedDB remains the offline cache. */
 (function(){
 const home=document.getElementById('home');if(!home)return;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 let view='projects',query='',searchOpen=false,projects=[],currentId=localStorage.getItem('tls_current_id')||'',lastThumb=0,db=null,loaded=false;
-let cloudStatus=(window.TLSCloud&&TLSCloud.configured())?'saved':'local';const cloudTimers={};let syncing=false;
+let cloudStatus='local',authMode='signin',authBusy=false,authError='';const cloudTimers={};let syncing=false;
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('tamil_lyric_studio_projects',1);r.onupgradeneeded=()=>r.result.createObjectStore('projects',{keyPath:'id'});r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>rej(r.error)})}
 const tx=(mode,fn)=>new Promise((res,rej)=>{const t=db.transaction('projects',mode),s=t.objectStore('projects');const r=fn(s);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const all=()=>tx('readonly',s=>s.getAll());
@@ -39,6 +41,47 @@ function gridHTML(list,kind){
  return '<div class="pgrid">'+list.map(card).join('')+'</div>';
 }
 function filtered(){return projects.filter(p=>p.name.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.updated-a.updated)}
+function avatarHTML(){
+ const u=window.TLSAuth&&TLSAuth.user;
+ return u&&u.email?esc(u.email[0].toUpperCase()):'🦚';
+}
+function renderLogin(){
+ const signup=authMode==='signup';
+ home.innerHTML='<div class="plogin"><div class="ploginCard">'
+  +'<div class="ploginLogo">🦚</div>'
+  +'<h1>Tamil Lyric Studio</h1>'
+  +'<p class="ploginSub">'+(signup?'Create your account':'Sign in to your projects')+'</p>'
+  +(authError?'<p class="ploginError" role="alert">'+esc(authError)+'</p>':'')
+  +'<form id="ploginForm" autocomplete="on">'
+  +'<input id="pauthEmail" type="email" required placeholder="Email" autocomplete="email" aria-label="Email">'
+  +'<input id="pauthPass" type="password" required minlength="6" placeholder="Password" autocomplete="'+(signup?'new-password':'current-password')+'" aria-label="Password">'
+  +'<button class="ploginBtn primary" type="submit"'+(authBusy?' disabled':'')+'>'+(authBusy?'Please wait…':signup?'Create account':'Sign in')+'</button>'
+  +'</form>'
+  +'<button class="ploginBtn google" data-h="google"'+(authBusy?' disabled':'')+'><span class="gMark">G</span> Continue with Google</button>'
+  +'<button class="ploginToggle" data-h="authToggle">'+(signup?'Already have an account? Sign in':'New here? Create account')+'</button>'
+  +'</div></div>';
+ const f=document.getElementById('ploginForm');
+ if(f)f.addEventListener('submit',async e=>{
+  e.preventDefault();if(authBusy)return;
+  const email=document.getElementById('pauthEmail').value.trim();
+  const pass=document.getElementById('pauthPass').value;
+  authBusy=true;authError='';renderLogin();
+  try{
+   const data=signup?await TLSAuth.signUp(email,pass):await TLSAuth.signIn(email,pass);
+   authBusy=false;
+   if(data&&data.needsConfirm){authMode='signin';authError=data.message||'Check your email to confirm, then sign in';renderLogin();return}
+   await afterLogin();
+  }catch(err){authBusy=false;authError=err.message||'Sign in failed';renderLogin()}
+ });
+}
+async function afterLogin(){
+ /* First-login migration: local projects already in IndexedDB are merged
+    and pushed to the account by syncCloud (latest updated_at wins). */
+ loaded=true;view='projects';show();setCloudStatus('saving');
+ await syncCloud(false);
+ const u=TLSAuth.user;
+ if(u)TLS.toast('Welcome ☁ '+(u.email||''));
+}
 async function render(){
  const list=filtered();
  let body='';
@@ -71,7 +114,7 @@ async function render(){
   +'<button class="picon'+(searchOpen&&view==='projects'?' on':'')+'" data-h="search" aria-label="Search projects" aria-expanded="'+(searchOpen&&view==='projects')+'">'+icon('search')+'</button>'
   +'<button class="picon pcloudIcon '+cloudStatus+'" data-h="cloud" aria-label="Cloud save settings" title="'+cloudStatusText()+'">'+icon('cloud')+'</button>'
   +'<button class="picon" data-h="backup" aria-label="Download project backup">'+icon('dl')+'</button>'
-  +'<div class="pavatar" title="Tamil AI Reels" aria-label="Tamil AI Reels">🦚</div></header>'
+  +'<button class="pavatar" data-h="account" title="Account" aria-label="Account">'+avatarHTML()+'</button></header>'
   +'<main class="pbody">'+body+'</main></div>'
   +'<button class="pfab" data-h="new" aria-label="New project">'+icon('plus')+'</button>'
   +'<nav class="pnav" aria-label="Studio sections">'+[['projects','grid','Projects'],['saved','mark','Saved'],['insights','chart','Insights']].map(([v,i,l])=>'<button data-h="view" data-id="'+v+'" class="'+(view===v?'on':'')+'" aria-label="'+l+'"'+(view===v?' aria-current="page"':'')+'>'+icon(i)+'<span>'+l+'</span></button>').join('')+'</nav>';
@@ -82,9 +125,9 @@ function show(){home.hidden=false;render()}
 function hide(){closeSheet(true);home.hidden=true}
 /* ---------- Cloud save (v10) ---------- */
 function cloudStatusText(){
- if(!window.TLSCloud||!TLSCloud.configured())return 'Cloud off — projects autosave in this browser. Tap ☁ for cloud settings.';
- const via=TLSCloud.isDirect()?' · Vercel':'';
- return {saving:'Saving to cloud…',saved:'Saved to cloud'+via+' ☁',offline:'Offline — saved in this browser, will sync when online',error:'Cloud sync problem — saved in this browser'}[cloudStatus]||('Saved to cloud'+via+' ☁');
+ const u=window.TLSAuth&&TLSAuth.user;
+ if(!u)return 'Sign in to sync projects to your account.';
+ return {saving:'Saving to cloud…',saved:'Saved to cloud · Vercel ☁',offline:'Offline — cached here, will sync when online',error:'Cloud sync problem — cached in this browser'}[cloudStatus]||'Saved to cloud · Vercel ☁';
 }
 function setCloudStatus(st){
  cloudStatus=st;
@@ -164,11 +207,14 @@ function ensureSheet(){
   const b=e.target.closest('[data-sheet]');if(!b)return;
   const a=b.dataset.sheet,p=sheetProject;
   if(a==='close')closeSheet();
-  else if(a==='cloudSaveKey')await saveCloudKey();
   else if(a==='cloudTest')await testCloud();
   else if(a==='cloudSync'){closeSheet();await syncCloud(true)}
-  else if(a==='cloudRemoveKey'){TLSCloud.setKey('');TLSCloud.setMode('direct');openCloud();TLS.toast('Manual key removed — Vercel direct connection on');syncCloud(false)}
-  else if(a==='cloudDirect'){TLSCloud.setMode('direct');closeSheet();syncCloud(true)}
+  else if(a==='signOut'){
+   closeSheet();await TLSAuth.signOut();
+   projects=[];currentId='';localStorage.removeItem('tls_current_id');
+   authMode='signin';authError='';home.hidden=false;renderLogin();
+   TLS.toast('Signed out');
+  }
   else if(a==='cloudCopySql'){
    try{await navigator.clipboard.writeText(TLSCloud.SQL);TLS.toast('SQL copied — paste in Supabase SQL Editor')}
    catch(e){const t=document.getElementById('pcloudSql');if(t){t.focus();t.select()}TLS.toast('Select the SQL and copy it')}
@@ -256,42 +302,29 @@ function openDelete(p){
 /* ---------- Cloud settings sheet ---------- */
 function openCloud(){
  sheetProject=null;
- const direct=window.TLSCloud&&TLSCloud.isDirect();
- const hasKey=window.TLSCloud&&!!TLSCloud.getKey();
+ const u=window.TLSAuth&&TLSAuth.user;
  openSheet('<h3 class="psheetTitle">☁ Cloud save</h3>'
   +'<p class="psheetText" id="pcloudLine">'+cloudStatusText()+'</p>'
-  +'<p class="psheetText"><strong>Direct connection via Vercel</strong> '+(direct?'is ON':'')+' — projects sync to your free Supabase automatically on phone + browser. <strong>No key to paste:</strong> the key lives only in Vercel server settings, never in this page.</p>'
+  +'<p class="psheetText">Signed in as <strong>'+esc(u?u.email:'')+'</strong>. Projects sync to your account via <strong>Vercel direct connection</strong> — same projects on phone + browser, no key to paste.</p>'
   +'<div class="psheetBtns"><button class="psheetBtn" data-sheet="cloudTest">Test connection</button>'
   +'<button class="psheetBtn primary" data-sheet="cloudSync">'+icon('check')+' Sync now</button></div>'
-  +'<details class="pcloudDetails"><summary>Fallback: manual anon key (only if direct is off)</summary>'
-  +'<p class="psheetText">Paste the <strong>anon public key</strong> once (Supabase dashboard → Settings → API). It stays in this browser only. Keep it private: anyone with this key can read/write these projects.</p>'
-  +'<label class="pcloudLabel">Supabase URL<input id="pcloudUrl" class="prenameInput" type="url" value="'+esc(TLSCloud.getUrl())+'" autocomplete="off" spellcheck="false"></label>'
-  +'<label class="pcloudLabel">Anon key<input id="pcloudKey" class="prenameInput" type="password" placeholder="'+(hasKey?'•••••••• saved — paste to replace':'eyJ… paste anon key')+'" autocomplete="off" spellcheck="false"></label>'
-  +'<div class="psheetBtns"><button class="psheetBtn primary" data-sheet="cloudSaveKey">'+icon('check')+' Use manual key</button>'
-  +(hasKey?'<button class="psheetBtn dangerBtn" data-sheet="cloudRemoveKey">Remove key</button>':'')+'</div>'
-  +(direct?'':'<div class="psheetBtns"><button class="psheetBtn" data-sheet="cloudDirect">Switch back to Vercel direct</button></div>')
-  +'</details>'
-  +'<details class="pcloudDetails"><summary>One-time SQL setup (run once in Supabase → SQL Editor)</summary>'
+  +'<details class="pcloudDetails"><summary>One-time SQL setup (Supabase → SQL Editor)</summary>'
   +'<textarea id="pcloudSql" class="pcloudSql" readonly rows="10">'+esc(TLSCloud.SQL)+'</textarea>'
   +'<button class="psheetBtn" data-sheet="cloudCopySql">Copy SQL</button></details>'
-  +'<p class="psheetText">Song/images: project, lyrics, style + thumbnail always sync. Media under 4 MB also syncs via the private Storage bucket <strong>studio-media</strong>; larger files stay on this device.</p>'
+  +'<p class="psheetText">Media under 4 MB also syncs via the private Storage bucket <strong>studio-media</strong>; larger files stay on this device.</p>'
   +'<button class="paction cancel" data-sheet="close">Close</button>');
 }
-async function saveCloudKey(){
- const key=(document.getElementById('pcloudKey')?.value||'').trim();
- const url=(document.getElementById('pcloudUrl')?.value||'').trim();
- if(url)TLSCloud.setUrl(url);
- if(key){TLSCloud.setKey(key);TLSCloud.setMode('manual')}
- if(!TLSCloud.configured()){TLS.toast('Paste the anon key first');return}
- setCloudStatus('saving');
- try{await TLSCloud.test();TLS.toast('Cloud connected ☁ Syncing…');closeSheet();await syncCloud(true)}
- catch(e){setCloudStatus('error');TLS.toast(e.message||'Connection failed')}
+function openAccount(){
+ sheetProject=null;
+ const u=window.TLSAuth&&TLSAuth.user;
+ openSheet('<div class="psheetHead"><span class="pavatar big">'+avatarHTML()+'</span>'
+  +'<div><strong>'+esc(u?u.email:'Account')+'</strong><small>'+cloudStatusText()+'</small></div></div>'
+  +'<button class="paction" data-sheet="cloudSync">'+icon('cloud')+'<span>Sync now</span></button>'
+  +'<button class="paction danger" data-sheet="signOut">'+icon('x')+'<span>Sign out</span></button>'
+  +'<button class="paction cancel" data-sheet="close">Cancel</button>');
 }
 async function testCloud(){
- const key=(document.getElementById('pcloudKey')?.value||'').trim();
- const url=(document.getElementById('pcloudUrl')?.value||'').trim();
- if(url)TLSCloud.setUrl(url);
- try{await TLSCloud.test(key||undefined);TLS.toast('Connection OK ☁ Table ready')}
+ try{await TLSCloud.test();TLS.toast('Connection OK ☁ Account cloud ready')}
  catch(e){TLS.toast(e.message||'Connection failed')}
 }
 
@@ -313,6 +346,12 @@ home.addEventListener('click',async e=>{
  }
  else if(a==='clearSearch'){query='';render()}
  else if(a==='cloud'){openCloud()}
+ else if(a==='account'){openAccount()}
+ else if(a==='authToggle'){authMode=authMode==='signup'?'signin':'signup';authError='';renderLogin()}
+ else if(a==='google'){
+  if(authBusy)return;authBusy=true;authError='';renderLogin();
+  try{await TLSAuth.google()}catch(err){authBusy=false;authError=err.message;renderLogin()}
+ }
  else if(a==='backup'){const blob=new Blob([JSON.stringify(projects.map(({thumb,...p})=>p),null,1)],{type:'application/json'});const a2=document.createElement('a');a2.href=URL.createObjectURL(blob);a2.download='tamil-lyric-studio-projects.json';a2.click();URL.revokeObjectURL(a2.href)}
  else if(a==='new'){const s=TLS.initial();s.name='Untitled Reel';createFrom(s)}
  else if(a==='open'){const p=projects.find(x=>x.id===id);if(p)openProject(p)}
@@ -328,6 +367,11 @@ document.addEventListener('keydown',e=>{
  if(!home.hidden&&!e.target.matches('input,textarea,select'))e.stopPropagation();
 },true);
 (async function init(){
+ if(window.TLSAuth){
+  await TLSAuth.ready();
+  if(TLSAuth.callbackError)authError=TLSAuth.callbackError;
+  if(!TLSAuth.user){renderLogin();return}
+ }
  render(); /* loading skeleton first */
  try{await openDB()}catch(e){home.hidden=true;return}
  projects=await all();
