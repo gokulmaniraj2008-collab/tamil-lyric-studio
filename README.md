@@ -4,6 +4,9 @@ Free Tamil lyric video editor — mobile + desktop responsive.
 Live: https://tamil-lyric-studio.vercel.app
 Repo: https://github.com/gokulmaniraj2008-collab/tamil-lyric-studio
 
+## v10.1 — Vercel direct connection (no key paste)
+- Default cloud mode is now **direct via Vercel**: same-origin serverless `api/projects.js` + `api/media.js` proxy to Supabase; the anon key lives only in Vercel env vars (`SUPABASE_URL`, `SUPABASE_ANON_KEY` — Project → Settings → Environment Variables), never in code/repo/client. Phone + browser sync automatically, status shows "Saved to cloud · Vercel". Manual anon-key paste remains as fallback in ☁ settings. Media via direct mode capped at 4 MB/file (Vercel body limit); larger files stay local. If env vars are missing the API returns 501 and the studio falls back to local save.
+
 ## v10 — Cloud save + clean studio (no inbuilt materials)
 - Cloud save via free Supabase (project `tamil-lyric-studio`): tap ☁ on Projects (or the cloud pill in the editor), paste the anon public key once — it is stored in that browser's localStorage only, never in code/repo. Project JSON + thumbnail sync to table `studio_projects`; autosave debounce, sync status (Saving / Saved to cloud / Offline), latest `updated_at` wins, offline falls back to IndexedDB and syncs when back online; cloud projects show a ☁ badge. One-time SQL is in the cloud settings sheet (Copy SQL) — run it once in Supabase SQL Editor. Keep the anon key private: anyone with it can read/write these projects.
 - Media: uploaded MP3/images also sync if a private Storage bucket `studio-media` exists (SQL adds its policies); otherwise project/lyrics/style sync and media is re-imported on the other device (studio tells you).

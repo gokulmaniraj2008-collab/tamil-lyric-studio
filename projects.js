@@ -82,8 +82,9 @@ function show(){home.hidden=false;render()}
 function hide(){closeSheet(true);home.hidden=true}
 /* ---------- Cloud save (v10) ---------- */
 function cloudStatusText(){
- if(!window.TLSCloud||!TLSCloud.configured())return 'Cloud off — projects autosave in this browser. Tap ☁ to set up cloud.';
- return {saving:'Saving to cloud…',saved:'Saved to cloud ☁',offline:'Offline — saved in this browser, will sync when online',error:'Cloud sync problem — saved in this browser'}[cloudStatus]||'Saved to cloud ☁';
+ if(!window.TLSCloud||!TLSCloud.configured())return 'Cloud off — projects autosave in this browser. Tap ☁ for cloud settings.';
+ const via=TLSCloud.isDirect()?' · Vercel':'';
+ return {saving:'Saving to cloud…',saved:'Saved to cloud'+via+' ☁',offline:'Offline — saved in this browser, will sync when online',error:'Cloud sync problem — saved in this browser'}[cloudStatus]||('Saved to cloud'+via+' ☁');
 }
 function setCloudStatus(st){
  cloudStatus=st;
@@ -166,7 +167,8 @@ function ensureSheet(){
   else if(a==='cloudSaveKey')await saveCloudKey();
   else if(a==='cloudTest')await testCloud();
   else if(a==='cloudSync'){closeSheet();await syncCloud(true)}
-  else if(a==='cloudRemoveKey'){TLSCloud.setKey('');setCloudStatus('local');openCloud();TLS.toast('Cloud key removed — local save only')}
+  else if(a==='cloudRemoveKey'){TLSCloud.setKey('');TLSCloud.setMode('direct');openCloud();TLS.toast('Manual key removed — Vercel direct connection on');syncCloud(false)}
+  else if(a==='cloudDirect'){TLSCloud.setMode('direct');closeSheet();syncCloud(true)}
   else if(a==='cloudCopySql'){
    try{await navigator.clipboard.writeText(TLSCloud.SQL);TLS.toast('SQL copied — paste in Supabase SQL Editor')}
    catch(e){const t=document.getElementById('pcloudSql');if(t){t.focus();t.select()}TLS.toast('Select the SQL and copy it')}
@@ -254,29 +256,32 @@ function openDelete(p){
 /* ---------- Cloud settings sheet ---------- */
 function openCloud(){
  sheetProject=null;
- const has=window.TLSCloud&&TLSCloud.configured();
+ const direct=window.TLSCloud&&TLSCloud.isDirect();
+ const hasKey=window.TLSCloud&&!!TLSCloud.getKey();
  openSheet('<h3 class="psheetTitle">☁ Cloud save</h3>'
   +'<p class="psheetText" id="pcloudLine">'+cloudStatusText()+'</p>'
-  +'<p class="psheetText">Projects sync to your free Supabase so phone + browser share them. '
-  +'Paste the <strong>anon public key</strong> once (Supabase dashboard → Settings → API). '
-  +'It stays in this browser only — never in code. Keep it private: anyone with this key can read/write these projects, so do not share it publicly.</p>'
-  +'<label class="pcloudLabel">Supabase URL<input id="pcloudUrl" class="prenameInput" type="url" value="'+esc(TLSCloud.getUrl())+'" autocomplete="off" spellcheck="false"></label>'
-  +'<label class="pcloudLabel">Anon key<input id="pcloudKey" class="prenameInput" type="password" placeholder="'+(has?'•••••••• saved — paste to replace':'eyJ… paste anon key')+'" autocomplete="off" spellcheck="false"></label>'
+  +'<p class="psheetText"><strong>Direct connection via Vercel</strong> '+(direct?'is ON':'')+' — projects sync to your free Supabase automatically on phone + browser. <strong>No key to paste:</strong> the key lives only in Vercel server settings, never in this page.</p>'
   +'<div class="psheetBtns"><button class="psheetBtn" data-sheet="cloudTest">Test connection</button>'
-  +'<button class="psheetBtn primary" data-sheet="cloudSaveKey">'+icon('check')+' Save key</button></div>'
-  +(has?'<div class="psheetBtns"><button class="psheetBtn" data-sheet="cloudSync">Sync now</button>'
-    +'<button class="psheetBtn dangerBtn" data-sheet="cloudRemoveKey">Remove key</button></div>':'')
+  +'<button class="psheetBtn primary" data-sheet="cloudSync">'+icon('check')+' Sync now</button></div>'
+  +'<details class="pcloudDetails"><summary>Fallback: manual anon key (only if direct is off)</summary>'
+  +'<p class="psheetText">Paste the <strong>anon public key</strong> once (Supabase dashboard → Settings → API). It stays in this browser only. Keep it private: anyone with this key can read/write these projects.</p>'
+  +'<label class="pcloudLabel">Supabase URL<input id="pcloudUrl" class="prenameInput" type="url" value="'+esc(TLSCloud.getUrl())+'" autocomplete="off" spellcheck="false"></label>'
+  +'<label class="pcloudLabel">Anon key<input id="pcloudKey" class="prenameInput" type="password" placeholder="'+(hasKey?'•••••••• saved — paste to replace':'eyJ… paste anon key')+'" autocomplete="off" spellcheck="false"></label>'
+  +'<div class="psheetBtns"><button class="psheetBtn primary" data-sheet="cloudSaveKey">'+icon('check')+' Use manual key</button>'
+  +(hasKey?'<button class="psheetBtn dangerBtn" data-sheet="cloudRemoveKey">Remove key</button>':'')+'</div>'
+  +(direct?'':'<div class="psheetBtns"><button class="psheetBtn" data-sheet="cloudDirect">Switch back to Vercel direct</button></div>')
+  +'</details>'
   +'<details class="pcloudDetails"><summary>One-time SQL setup (run once in Supabase → SQL Editor)</summary>'
   +'<textarea id="pcloudSql" class="pcloudSql" readonly rows="10">'+esc(TLSCloud.SQL)+'</textarea>'
   +'<button class="psheetBtn" data-sheet="cloudCopySql">Copy SQL</button></details>'
-  +'<p class="psheetText">Song/images: project, lyrics, style + thumbnail always sync. Media files also sync if you create the private Storage bucket <strong>studio-media</strong> (SQL above adds its policies); otherwise re-import media on the other device.</p>'
+  +'<p class="psheetText">Song/images: project, lyrics, style + thumbnail always sync. Media under 4 MB also syncs via the private Storage bucket <strong>studio-media</strong>; larger files stay on this device.</p>'
   +'<button class="paction cancel" data-sheet="close">Close</button>');
 }
 async function saveCloudKey(){
  const key=(document.getElementById('pcloudKey')?.value||'').trim();
  const url=(document.getElementById('pcloudUrl')?.value||'').trim();
  if(url)TLSCloud.setUrl(url);
- if(key)TLSCloud.setKey(key);
+ if(key){TLSCloud.setKey(key);TLSCloud.setMode('manual')}
  if(!TLSCloud.configured()){TLS.toast('Paste the anon key first');return}
  setCloudStatus('saving');
  try{await TLSCloud.test();TLS.toast('Cloud connected ☁ Syncing…');closeSheet();await syncCloud(true)}

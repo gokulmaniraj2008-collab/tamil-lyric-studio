@@ -1,12 +1,13 @@
 'use strict';
-/* Cloud save (Supabase) — v10.
-   Project JSON + thumbnail sync to table `studio_projects`; uploaded media
-   optionally to Storage bucket `studio-media`. The anon key is entered once
-   in the studio settings sheet and kept in this browser's localStorage only —
-   it is never in code or the repo. No key = local-only, everything still works. */
+/* Cloud save — v10.1 Vercel direct connection (default, auto-on).
+   Same-origin /api/projects + /api/media (Vercel serverless) hold the
+   Supabase key server-side in env vars — no key paste on phone/browser,
+   key never reaches the client. Manual anon-key mode remains as fallback
+   in settings. Offline / direct not configured = local IndexedDB fallback. */
 (function(global){
 const DEFAULT_URL='https://bgklyojukodfovlxityq.supabase.co';
-const KEY_STORE='tls_supabase_anon_key',URL_STORE='tls_supabase_url';
+const KEY_STORE='tls_supabase_anon_key',URL_STORE='tls_supabase_url',MODE_STORE='tls_cloud_mode';
+let directDown=false; /* /api said env not set: stop retrying this session */
 const SQL=[
 "create table if not exists public.studio_projects (",
 "  id text primary key,",
@@ -45,7 +46,10 @@ function getKey(){const s=store();return s?(s.getItem(KEY_STORE)||'').trim():''}
 function setKey(k){const s=store();if(!s)return;if(k)s.setItem(KEY_STORE,k.trim());else s.removeItem(KEY_STORE)}
 function getUrl(){const s=store();return ((s&&s.getItem(URL_STORE))||DEFAULT_URL).replace(/\/+$/,'')}
 function setUrl(u){const s=store();if(!s)return;u=(u||'').trim().replace(/\/+$/,'');if(u&&u!==DEFAULT_URL)s.setItem(URL_STORE,u);else s.removeItem(URL_STORE)}
-const configured=()=>!!getKey();
+function getMode(){const s=store();const m=s&&s.getItem(MODE_STORE);return m==='manual'?'manual':'direct'}
+function setMode(m){const s=store();if(!s)return;if(m==='manual')s.setItem(MODE_STORE,'manual');else s.removeItem(MODE_STORE);directDown=false}
+const isDirect=()=>getMode()==='direct'&&!directDown;
+const configured=()=>isDirect()||!!getKey();
 
 /* ---- pure conversions / merge (unit-testable) ---- */
 function projectToRow(p){
@@ -79,6 +83,16 @@ function mediaIdsOf(state){
 }
 
 /* ---- REST ---- */
+async function directReq(kind,opts){
+ let res;
+ try{res=await fetch(kind,{...opts,headers:{'Content-Type':'application/json',...(opts&&opts.headers||{})}})}
+ catch(e){throw Object.assign(new Error('Offline or network error'),{code:'offline'})}
+ if(res.status===501||res.status===404){directDown=true;
+  throw Object.assign(new Error('Direct connection not set up in Vercel yet — add SUPABASE_ANON_KEY env var'),{code:'direct501'})}
+ if(!res.ok){let msg='Cloud error '+res.status;try{const j=await res.json();msg=j.message||msg}catch(e){}
+  throw Object.assign(new Error(msg),{code:'http'+res.status,status:res.status})}
+ return res;
+}
 async function req(path,opts,keyOverride){
  const key=(keyOverride!==undefined?keyOverride:getKey());
  if(!key)throw Object.assign(new Error('No cloud key set'),{code:'nokey'});
@@ -97,21 +111,27 @@ async function req(path,opts,keyOverride){
  return res;
 }
 async function test(keyOverride){
+ if(keyOverride===undefined&&isDirect()){
+  const res=await directReq('/api/projects?ping=1',{method:'GET'});
+  await res.json().catch(()=>[]);return true}
  const res=await req('/rest/v1/studio_projects?select=id&limit=1',{method:'GET'},keyOverride);
  await res.json().catch(()=>[]);
  return true;
 }
 async function list(){
+ if(isDirect()){const res=await directReq('/api/projects',{method:'GET'});return res.json()}
  const res=await req('/rest/v1/studio_projects?select=*&order=updated_at.desc',{method:'GET'});
  return res.json();
 }
 async function push(p){
+ if(isDirect())return directReq('/api/projects',{method:'POST',body:JSON.stringify(projectToRow(p))});
  const res=await req('/rest/v1/studio_projects',{method:'POST',
   headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
   body:JSON.stringify(projectToRow(p))});
  return res;
 }
 async function remove(id){
+ if(isDirect())return directReq('/api/projects?id='+encodeURIComponent(id),{method:'DELETE'});
  return req('/rest/v1/studio_projects?id=eq.'+encodeURIComponent(id),{method:'DELETE',
   headers:{Prefer:'return=minimal'}});
 }
@@ -141,13 +161,15 @@ async function uploadMedia(p){
  for(const id of want){
   const item=files.find(f=>f.id===id);
   if(!item||!item.file)continue;
-  if(item.file.size>50*1048576)continue; /* free-tier friendly cap */
+  if(item.file.size>(isDirect()?4:50)*1048576)continue; /* Vercel body cap / free-tier cap */
   const path=p.id+'/'+id+'-'+safeName(item.file.name||item.name);
   try{
-   const key=getKey();
-   const res=await fetch(getUrl()+'/storage/v1/object/studio-media/'+path.split('/').map(encodeURIComponent).join('/'),
-    {method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'x-upsert':'true',
-     'Content-Type':item.file.type||'application/octet-stream'},body:item.file});
+   const res=isDirect()
+    ?await fetch('/api/media?path='+encodeURIComponent(path),
+      {method:'POST',headers:{'Content-Type':item.file.type||'application/octet-stream'},body:item.file})
+    :await fetch(getUrl()+'/storage/v1/object/studio-media/'+path.split('/').map(encodeURIComponent).join('/'),
+      {method:'POST',headers:{apikey:getKey(),Authorization:'Bearer '+getKey(),'x-upsert':'true',
+       'Content-Type':item.file.type||'application/octet-stream'},body:item.file});
    if(res.ok)refs.push({id,name:item.name,type:item.type,duration:item.duration||0,
     thumb:item.thumb||'',path,fileName:item.file.name||item.name,mime:item.file.type||''});
   }catch(e){/* offline / no bucket: project JSON still syncs */}
@@ -160,9 +182,11 @@ async function downloadMedia(p,register){
  for(const ref of p.mediaRefs||[]){
   if(global.TLS&&TLS.hasMedia&&TLS.hasMedia(ref.id))continue;
   try{
-   const key=getKey();if(!key)break;
-   const res=await fetch(getUrl()+'/storage/v1/object/studio-media/'+ref.path.split('/').map(encodeURIComponent).join('/'),
-    {headers:{apikey:key,Authorization:'Bearer '+key}});
+   if(!configured())break;
+   const res=isDirect()
+    ?await fetch('/api/media?path='+encodeURIComponent(ref.path))
+    :await fetch(getUrl()+'/storage/v1/object/studio-media/'+ref.path.split('/').map(encodeURIComponent).join('/'),
+      {headers:{apikey:getKey(),Authorization:'Bearer '+getKey()}});
    if(!res.ok)continue;
    const blob=await res.blob();
    const file=new File([blob],ref.fileName||ref.name||ref.id,{type:ref.mime||blob.type});
@@ -176,7 +200,7 @@ function missingMedia(p){
  return mediaIdsOf(p.state).filter(id=>!(global.TLS&&TLS.hasMedia&&TLS.hasMedia(id)));
 }
 
-const api={DEFAULT_URL,SQL,getKey,setKey,getUrl,setUrl,configured,
+const api={DEFAULT_URL,SQL,getKey,setKey,getUrl,setUrl,getMode,setMode,isDirect,configured,
  projectToRow,rowToProject,mergeProjects,mediaIdsOf,test,list,push,remove,
  uploadMedia,downloadMedia,missingMedia};
 global.TLSCloud=api;
