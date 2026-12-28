@@ -39,10 +39,21 @@ function markDeleted(id){
 }
 function deleteQueue(){try{return JSON.parse(localStorage.getItem('tls_cloud_deletes')||'[]')}catch(e){return[]}}
 function setDeleteQueue(q){try{localStorage.setItem('tls_cloud_deletes',JSON.stringify(q))}catch(e){}}
-function queueCloudDelete(id,media){
+function queueCloudDelete(id,media,name){
  const q=deleteQueue().filter(e=>(typeof e==='string'?e:e.id)!==id);
- q.push({id,media:media||[],at:Date.now()});setDeleteQueue(q);
+ q.push({id,media:media||[],name:name||'',at:Date.now()});setDeleteQueue(q);
 }
+/* v11.6 delete diagnostics: last delete outcome + cloud-only rows
+   (in database, no local card) persist for Insights. A failed/queued
+   database delete must be visible, never hidden behind a success
+   toast or a filtered row count. */
+function lastDelete(){try{return JSON.parse(localStorage.getItem('tls_last_delete')||'null')}catch(e){return null}}
+function recordDelete(id,name,ok,info){
+ try{localStorage.setItem('tls_last_delete',JSON.stringify(
+  {id,name:name||'',ok:!!ok,at:Date.now(),...(info||{})}))}catch(e){}
+}
+function cloudOnlyRows(){try{return JSON.parse(localStorage.getItem('tls_cloud_only')||'[]')}catch(e){return[]}}
+function setCloudOnlyRows(rows){try{localStorage.setItem('tls_cloud_only',JSON.stringify(rows))}catch(e){}}
 let view='projects',query='',searchOpen=false,projects=[],currentId=localStorage.getItem('tls_current_id')||'',lastThumb=0,db=null,loaded=false;
 let cloudStatus='local',authMode='signin',authBusy=false,authError='';const cloudTimers={};let syncing=false,syncPromise=null;
 let cloudCount=parseInt(localStorage.getItem('tls_cloud_count')||'',10);
@@ -209,6 +220,25 @@ function diagnosticsHTML(){
   +'</strong> · Local projects: <strong>'+projects.length+'</strong> · Last sync: <strong>'
   +(ls?new Date(ls).toLocaleString():'never')+'</strong> · Client v'
   +esc(window.TLSCloud&&TLSCloud.CLIENT_VERSION||'?')+'</p>';
+ const pend=deleteQueue();
+ if(pend.length)h+='<p class="pnote">⚠ <strong>'+pend.length+' database delete(s) pending</strong>: '
+  +pend.map(e=>{const id=typeof e==='string'?e:e.id;
+    return '“'+esc((e&&e.name)||'project')+'” id '+esc(shortId(id))}).join(', ')
+  +'. Sync now retries them; they are NOT deleted yet.</p>';
+ const ld=lastDelete();
+ if(ld)h+='<p class="pnote">Last delete: '+(ld.ok?'✅':'⚠ FAILED/QUEUED')+' “'+esc(ld.name||'project')
+  +'” id '+esc(shortId(ld.id))+' · '+new Date(ld.at).toLocaleString()
+  +(typeof ld.deleted==='number'?' · database deleted '+ld.deleted:'')
+  +(typeof ld.remaining==='number'?' · remaining '+ld.remaining:'')
+  +(ld.error?' · '+esc(ld.error):'')+'</p>';
+ const only=cloudOnlyRows();
+ if(only.length)h+='<h3 class="ph3">Cloud-only rows (no card here)</h3>'
+  +'<p class="pnote">These rows are in the database but have no project card on this device '
+  +'(deleted here earlier, or created on another device). They are not hidden: delete each explicitly, or Sync now to pull live ones as cards.</p>'
+  +only.map(r=>'<div class="prow"><span class="prowIcon">☁</span><div><strong>'+esc(r.name||'Untitled')
+    +'</strong><small>id '+esc(shortId(r.id))+(r.tombstone?' · tombstone':'')+(r.legacy?' · legacy (no owner)':'')
+    +(r.dead?' · deleted on this device':'')+'</small></div>'
+    +'<button class="psheetBtn dangerBtn" style="flex:0 0 auto;min-height:40px;padding:0 16px" data-h="cloudRowDelete" data-id="'+esc(r.id)+'">Delete row</button></div>').join('');
  h+=projects.slice().sort((a,b)=>b.updated-a.updated).map(p=>
   '<div class="prow"><span class="prowIcon">'+(p.cloud?'☁':'📱')+'</span><div><strong>'
   +esc(p.name)+'</strong><small>id '+esc(shortId(p.id))+' · '+(p.cloud?'cloud':'local only')
@@ -262,6 +292,8 @@ function hide(){closeSheet(true);home.hidden=true}
 function cloudStatusText(){
  const u=window.TLSAuth&&TLSAuth.user;
  if(!u)return 'Sign in to sync projects to your account.';
+ const pend=deleteQueue().length;
+ if(pend)return '⚠ '+pend+' database delete(s) pending — not deleted yet. Tap Sync now to retry.';
  return {saving:'Saving to cloud…',saved:'Saved to cloud · Vercel ☁',offline:'Offline — cached here, will sync when online',error:'Cloud sync problem — cached in this browser'}[cloudStatus]||'Saved to cloud · Vercel ☁';
 }
 function setCloudStatus(st){
@@ -320,11 +352,16 @@ async function syncCloudInner(manual){
   if(!db)await loadLocal(); /* fresh-device login: db may not be open yet */
   /* Offline deletes first; keep entries that still fail queued for the
      next sync instead of dropping them (delete must reach the cloud). */
-  const queue=deleteQueue(),stillQueued=[];
+  const queue=deleteQueue(),stillQueued=[],deleteFailures=[];
   for(const e of queue){
-   const id=typeof e==='string'?e:e.id,media=typeof e==='string'?[]:(e.media||[]);
+   const id=typeof e==='string'?e:e.id,media=typeof e==='string'?[]:(e.media||[]),
+    nm=typeof e==='string'?'':(e.name||'');
    markDeleted(id);
-   try{await TLSCloud.removeVerified(id,media)}catch(err){stillQueued.push({id,media,at:Date.now()})}
+   try{const r=await TLSCloud.removeVerified(id,media);
+    recordDelete(id,nm,true,{deleted:r.deleted,remaining:r.remaining})}
+   catch(err){stillQueued.push({id,media,name:nm,at:Date.now()});
+    deleteFailures.push({id,name:nm,error:err.message||'delete failed'});
+    recordDelete(id,nm,false,{deleted:err.deleted,remaining:err.remaining,error:err.message})}
   }
   setDeleteQueue(stillQueued);
   const syncAt=Date.now();
@@ -346,8 +383,10 @@ async function syncCloudInner(manual){
      rows for ids deleted on this device (media first, then database
      row) so nothing lingers in Supabase. Failure = queue + retry. */
   for(const c of cleanup||[]){
-   try{await TLSCloud.removeVerified(c.id,c.media)}
-   catch(err){queueCloudDelete(c.id,c.media)}
+   try{await TLSCloud.removeVerified(c.id,c.media,{expectRow:true})}
+   catch(err){queueCloudDelete(c.id,c.media);
+    deleteFailures.push({id:c.id,name:'',error:err.message||'delete failed'});
+    recordDelete(c.id,'',false,{deleted:err.deleted,remaining:err.remaining,error:err.message})}
   }
   try{localStorage.setItem('tls_cloud_count',String(cloudCount))}catch(e){}
   /* Deleted on another device (row gone from database + watermark):
@@ -402,8 +441,20 @@ async function syncCloudInner(manual){
    const finalById=new Map(verifyRows.map(r=>[r.id,r]));
    const bad=projects.filter(p=>!deletedIds.has(p.id)&&p.cloud
     &&(!finalById.has(p.id)||finalById.get(p.id).name!==p.name));
-   cloudCount=verifyRows.filter(r=>!TLSCloud.isTombstone(r)&&!deletedIds.has(r.id)).length;
+   /* Honest database count: EVERY row the list returned, including
+      dead-id/tombstone rows still sitting in Supabase. The old
+      filtered count showed 1 while the database held 3 rows. */
+   cloudCount=verifyRows.length;
    try{localStorage.setItem('tls_cloud_count',String(cloudCount))}catch(e){}
+   /* Cloud-only rows (no local card): surface in Insights with an
+      explicit Delete-row button instead of hiding them. Live rows
+      normally pull as cards in merge; what remains here is dead-id,
+      tombstone, or otherwise unpulled rows the user must see. */
+   const localIds=new Set(projects.map(p=>p.id));
+   setCloudOnlyRows(verifyRows.filter(r=>!localIds.has(r.id)).map(r=>({
+    id:r.id,name:r.name||'',media:r.media||[],legacy:!r.user_id,
+    tombstone:TLSCloud.isTombstone(r),dead:deletedIds.has(r.id),
+    updated_at:r.updated_at||null})));
    if(bad.length)throw Object.assign(
     new Error('Cloud verify failed: '+bad.map(p=>'“'+p.name+'”').join(', ')
      +' not confirmed in database — tap Sync now to retry'),
@@ -415,8 +466,19 @@ async function syncCloudInner(manual){
   }
   /* Watermark only advances after a fully successful sync. */
   try{localStorage.setItem('tls_last_sync_at',String(syncAt))}catch(e){}
-  setCloudStatus('saved');if(!home.hidden)render();
-  if(manual)TLS.toast('Cloud synced ☁ '+projects.length+' project'+(projects.length===1?'':'s'));
+  const pendNow=deleteQueue();
+  if(pendNow.length||deleteFailures.length){
+   /* A queued/failed database delete is NOT a successful sync:
+      status error + explicit toast. Previously this toasted
+      "Cloud synced ☁ 1 project" while 2 rows remained in Supabase. */
+   setCloudStatus('error');if(!home.hidden)render();
+   if(manual)TLS.toast('⚠ Synced, but '+pendNow.length+' database delete(s) still pending — row(s) NOT deleted. '
+    +(deleteFailures[0]?deleteFailures[0].error:'See Insights diagnostics'));
+  }else{
+   setCloudStatus('saved');if(!home.hidden)render();
+   if(manual)TLS.toast('Cloud synced ☁ '+projects.length+' project'+(projects.length===1?'':'s')
+    +' · '+cloudCount+' database row'+(cloudCount===1?'':'s'));
+  }
  }catch(e){
   setCloudStatus(e.code==='offline'?'offline':'error');
   if(manual)TLS.toast(e.message||'Cloud sync failed');
@@ -583,16 +645,28 @@ function ensureSheet(){
     await del(snap.id);
     projects=projects.filter(x=>x.id!==snap.id);
     await deleteLocalMedia(p,projects);
-    let cloudDone=false;
+    let cloudDone=false,delErr=null,delInfo={};
     if(window.TLSCloud&&TLSCloud.configured()&&navigator.onLine){
-     try{await TLSCloud.removeVerified(snap.id,snap.media);cloudDone=true}
-     catch(e){queueCloudDelete(snap.id,snap.media)}
-    }else if(window.TLSCloud&&TLSCloud.configured()){
-     queueCloudDelete(snap.id,snap.media);
+     try{const r=await TLSCloud.removeVerified(snap.id,snap.media,{expectRow:snap.cloud});
+      cloudDone=true;delInfo={deleted:r.deleted,remaining:r.remaining}}
+     catch(e){delErr=e;queueCloudDelete(snap.id,snap.media,snap.name)}
+    }else{
+     /* Offline OR cloud not configured (directDown / signed out):
+        ALWAYS queue. The old code queued only when configured(),
+        so a not-configured delete silently dropped the database
+        delete while toasting "queued". */
+     delErr=new Error(!navigator.onLine?'Offline':'Cloud not connected');
+     queueCloudDelete(snap.id,snap.media,snap.name);
     }
+    recordDelete(snap.id,snap.name,cloudDone,
+     cloudDone?delInfo:{deleted:delErr&&delErr.deleted,remaining:delErr&&delErr.remaining,
+      error:delErr?delErr.message:'queued'});
+    if(!cloudDone)setCloudStatus('error');
     render();
     if(cloudDone&&snap.cloud&&cloudCount!==null&&cloudCount>0){cloudCount--;try{localStorage.setItem('tls_cloud_count',String(cloudCount))}catch(e){}}
-    TLS.toast(cloudDone?'Deleted everywhere + database ☁ “'+snap.name+'”':'Deleted here — database delete queued ☁');
+    TLS.toast(cloudDone?'Deleted everywhere + database ☁ “'+snap.name+'”'
+     :'⚠ Deleted here, but database delete FAILED/QUEUED: '+(delErr?delErr.message:'unknown')
+      +' — row still in cloud, Sync now retries');
    });
   }
   else if(a==='renameSave')await saveRename(p);
@@ -716,6 +790,26 @@ home.addEventListener('click',async e=>{
  else if(a==='new'){const s=TLS.initial();s.name='Untitled Reel';createFrom(s)}
  else if(a==='open'){const p=projects.find(x=>x.id===id);if(p)openProject(p)}
  else if(a==='menu'){const p=projects.find(x=>x.id===id);if(p)openMenu(p)}
+ else if(a==='cloudRowDelete'){
+  /* Explicit delete of a cloud-only database row from Insights. */
+  const row=cloudOnlyRows().find(r=>r.id===id);if(!row)return;
+  markDeleted(id);
+  await enqueue(async()=>{
+   try{
+    const r=await TLSCloud.removeVerified(id,row.media||[],{expectRow:true});
+    recordDelete(id,row.name,true,{deleted:r.deleted,remaining:r.remaining});
+    setCloudOnlyRows(cloudOnlyRows().filter(x=>x.id!==id));
+    setDeleteQueue(deleteQueue().filter(e=>(typeof e==='string'?e:e.id)!==id));
+    if(cloudCount!==null&&cloudCount>0){cloudCount--;try{localStorage.setItem('tls_cloud_count',String(cloudCount))}catch(e){}}
+    render();TLS.toast('Database row deleted ☁ “'+(row.name||'project')+'”');
+   }catch(e){
+    queueCloudDelete(id,row.media||[],row.name);
+    recordDelete(id,row.name,false,{deleted:e.deleted,remaining:e.remaining,error:e.message});
+    setCloudStatus('error');render();
+    TLS.toast('⚠ Database row delete FAILED: '+e.message+' — queued, Sync now retries');
+   }
+  });
+ }
 });
 document.getElementById('homeBtn')?.addEventListener('click',async()=>{
  const boundId=window.TLS&&TLS.getProjectId?TLS.getProjectId():'';

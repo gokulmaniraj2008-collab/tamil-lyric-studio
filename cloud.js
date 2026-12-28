@@ -8,7 +8,7 @@
 const DEFAULT_URL='https://bgklyojukodfovlxityq.supabase.co';
 const KEY_STORE='tls_supabase_anon_key',URL_STORE='tls_supabase_url',MODE_STORE='tls_cloud_mode'; /* legacy manual-mode keys, cleaned on load */
 let directDown=false; /* /api said env not set: stop retrying this session */
-const CLIENT_VERSION='11.5';
+const CLIENT_VERSION='11.6';
 const versionHeaders=()=>({'X-TLS-Client-Version':CLIENT_VERSION});
 const SQL=[
 "-- Tamil Lyric Studio v11 — login + per-user cloud (run once in Supabase SQL Editor)",
@@ -127,6 +127,9 @@ function mergeProjects(local,cloudRows,deletedIds,opts){
  const noteCloudName=(name,id)=>{const k=String(name||'').trim().toLowerCase();
   if(!cloudNames.has(k))cloudNames.set(k,[]);cloudNames.get(k).push(id)};
  for(const r of cloudRows||[]){
+  cloudCount++; /* v11.6: count EVERY database row, incl. dead-id /
+     tombstone rows. Filtering dead ids out made Insights show 1 while
+     Supabase held 3 rows — the delete failure was invisible. */
   if(isTombstone(r)||dead.has(r.id)){
    /* Automatic cleanup must NEVER delete a row whose name matches a
       live local project under a DIFFERENT id: that is exactly the
@@ -148,7 +151,7 @@ function mergeProjects(local,cloudRows,deletedIds,opts){
     warnings.push({type:'cleanup-skipped-name-match',id:r.id,name:r.name,liveIds:liveSameName});
    }else if(!cleanup.some(c=>c.id===r.id))cleanup.push({id:r.id,media:r.media||[]});
    continue}
-  cloudIds.add(r.id);cloudCount++;
+  cloudIds.add(r.id);
   noteCloudName(r.name,r.id);
   const c=rowToProject(r),l=byId.get(c.id);
   if(!l){c.cloudSyncedAt=syncAt;byId.set(c.id,c);if(c.legacy)toPush.push(c)}
@@ -218,10 +221,11 @@ async function directReq(kind,opts){
  catch(e){throw Object.assign(new Error('Offline or network error'),{code:'offline'})}
  if(res.status===501||res.status===404){directDown=true;
   throw Object.assign(new Error('Direct connection not set up in Vercel yet — add SUPABASE_ANON_KEY env var'),{code:'direct501'})}
- if(!res.ok){let msg='Cloud error '+res.status;try{const j=await res.json();msg=j.message||msg;
+ if(!res.ok){let msg='Cloud error '+res.status,extra={};try{const j=await res.json();msg=j.message||msg;
+   extra={deleted:j.deleted,remaining:j.remaining,serverError:j.error};
    if(res.status===401)msg='Sign in to use cloud save';
    if(res.status===426)msg='Studio updated — refresh this page to continue syncing'}catch(e){}
-  throw Object.assign(new Error(msg),{code:res.status===401?'not_logged_in':res.status===426?'upgrade_required':'http'+res.status,status:res.status})}
+  throw Object.assign(new Error(msg),{code:res.status===401?'not_logged_in':res.status===426?'upgrade_required':res.status===409?'delete_unverified':'http'+res.status,status:res.status,...extra})}
  return res;
 }
 async function test(){
@@ -247,7 +251,11 @@ async function remove(id,mediaRefs){
  }
  const res=await directReq('/api/projects?id='+encodeURIComponent(id),{method:'DELETE'});
  const body=await res.json().catch(()=>({}));
- return {ok:true,deleted:typeof body.deleted==='number'?body.deleted:null};
+ if(typeof body.remaining==='number'&&body.remaining>0)
+  throw Object.assign(new Error('Cloud delete not confirmed — '+body.remaining+' row(s) still in database'),
+   {code:'delete_unverified',deleted:body.deleted,remaining:body.remaining,rowsLeft:body.remaining});
+ return {ok:true,deleted:typeof body.deleted==='number'?body.deleted:null,
+  remaining:typeof body.remaining==='number'?body.remaining:null};
 }
 /* Delete + verify (v11.4 race fix): a DELETE that reports 0 rows is
    NOT success until a re-list confirms the row is really gone — it
@@ -256,7 +264,8 @@ async function remove(id,mediaRefs){
    If the row is still listed, retry the delete once and re-list;
    still present => throw so the caller queues it and does NOT toast
    "deleted". Returns {deleted, verified:true} only when confirmed. */
-async function removeVerified(id,mediaRefs){
+async function removeVerified(id,mediaRefs,opts){
+ const expectRow=!!(opts&&opts.expectRow);
  /* Always re-list and count EVERY row carrying this id (not just when
     the DELETE reported 0): a concurrent push from another device can
     recreate the row after a successful delete, and deleted>0 alone
@@ -265,11 +274,19 @@ async function removeVerified(id,mediaRefs){
  let r=await remove(id,mediaRefs);
  let rows=await list();
  let left=rows.filter(row=>row.id===id).length;
- if(!left)return {...r,verified:true,alreadyGone:r.deleted===0};
+ /* deleted=0 + row not in the scoped re-list is only "already gone"
+    when no row was expected. For a project the UI believed was in
+    the cloud (expectRow), 0 deleted + invisible row can equally be
+    an RLS/scope-blocked row the list cannot see — that false
+    "verified" hid the live v11.5 failure. Fail loudly instead;
+    the queued retry (expectRow off) clears it if it truly is gone. */
+ if(!left&&!(expectRow&&r.deleted===0))return {...r,verified:true,alreadyGone:r.deleted===0};
  r=await remove(id,mediaRefs);
  rows=await list();
  left=rows.filter(row=>row.id===id).length;
- if(!left)return {...r,verified:true,retried:true};
+ if(!left&&!(expectRow&&r.deleted===0))return {...r,verified:true,retried:true};
+ if(!left)throw Object.assign(new Error('Cloud delete not confirmed — database deleted 0 rows for a cloud project (row may be blocked by RLS/scope)'),
+  {code:'delete_zero_rows',deleted:0,rowsLeft:0});
  throw Object.assign(new Error('Cloud delete not confirmed — '+left+' row(s) still in database'),
   {code:'delete_unverified',rowsLeft:left});
 }
