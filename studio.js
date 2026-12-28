@@ -468,7 +468,7 @@ function lookPanel(){
  return '<div class="pad"><div class="cardGrid">'+Object.keys(filters).map(f=>'<button class="tone '+(state.look===f?'selected':'')+'" data-act="preset" data-id="'+f+'"><div class="toneArt" style="filter:'+filters[f](1)+'"></div>'+f+'</button>').join('')+'</div></div>'+(compact.matches?adjustments():'')
 }
 function adjustments(){return '<div class="group"><div class="row"><h3>'+state.look+'</h3>'+action('resetLook','Reset','','link')+'</div>'+slider('Filter strength','intensity',0,100,state.intensity)+'</div><div class="group">'+slider('Brightness','brightness',60,145,state.brightness)+slider('Contrast','contrast',60,145,state.contrast)+slider('Saturation','saturation',0,180,state.saturation)+'</div>'}
-function mediaPanel(){return '<div class="pad">'+action('pickvideo','Import videos or photos','upload','button')+([...assets.values()].length?'':'<p class="note">Clean studio — no inbuilt media. Import your images/videos, then add text, cutouts and keyframes.</p>')+'<div class="cardGrid">'+[...assets.values()].reverse().map(a=>'<div class="asset"><img class="thumb" alt="" src="'+clean(a.thumb||blankThumb)+'"><small class="time">'+(a.type==='image'?'Photo':tc(a.duration))+'</small><span title="'+clean(a.name)+'">'+clean(a.name)+'</span><div class="actions">'+btn('use','film','Start with this media','',a.id)+btn('append','plus','Add to timeline','',a.id)+'</div></div>').join('')+'</div><p class="note">Choose + to append a clip. The filmstrip icon starts a new timeline with that file.</p>'+action('new','New project','plus')+'</div>'}
+function mediaPanel(){return '<div class="pad">'+action('pickvideo','Import videos or photos','upload','button')+([...assets.values()].length?'':'<p class="note">Clean studio — no inbuilt media. Import your images/videos, then add text, cutouts and keyframes.</p>')+'<div class="cardGrid">'+[...assets.values()].reverse().map(a=>'<div class="asset"><img class="thumb" alt="" src="'+clean(a.thumb||blankThumb)+'"><small class="time">'+(a.type==='image'?'Photo':tc(a.duration))+'</small><span title="'+clean(a.name)+'">'+clean(a.name)+'</span><div class="actions">'+btn('use','film','Start with this media','',a.id)+btn('append','plus','Add to timeline','',a.id)+(a.type==='image'?btn('bgasset','cutout','Remove background → cutout object','',a.id):'')+'</div></div>').join('')+'</div><p class="note">Choose + to append a clip. The filmstrip icon starts a new timeline with that file.</p>'+action('new','New project','plus')+'</div>'}
 const currentObject=()=> (state.objects||[]).find(o=>o.id===objectId)||state.objects?.[0];
 function kfButtons(act,cur){return '<div class="actions">'+Object.entries(KF_PRESETS).map(([k,p])=>action(act,p.label,'','button '+(cur===k?'selected':''),k)).join('')+'</div>'}
 function easeButtons(act,cur){return '<div class="actions">'+Object.keys(EASES).map(e=>action(act,e[0].toUpperCase()+e.slice(1),'','button '+(cur===e?'selected':''),e)).join('')+'</div>'}
@@ -478,8 +478,8 @@ function motionPanel(){
  +action('layout','Black bars · centre scene','','button '+(state.layout==='band'?'selected':''),'band')
  +action('layout','Full screen','','button '+(state.layout==='full'?'selected':''),'full')+'</div>'
  +'<strong class="heading">Add cutout object / character</strong>'
- +action('pickobject','Upload transparent PNG','upload','button')
- +'<p class="note">No inbuilt stickers — upload your own background-removed character/object PNG.</p>'
+ +action('pickobject','Upload character / object image','upload','button')
+ +'<p class="note">✂️ Background remove inbuilt: Flow-la plain <b>white background</b> character / sun / moon / animal / object generate panni upload pannunga — 1 tap transparent cutout. Transparent PNG-um direct add aagum. No inbuilt stickers.</p>'
  +'<p class="note">Objects are background-removed layers. Pick one, choose a keyframe preset, then fine-tune start/end below. Movement is included in MP4 export.</p>'
  +'<strong class="heading">Objects on timeline</strong><div class="songlist">'
  +(objs.map(o=>'<div class="song '+(currentObject()===o?'chosenRow':'')+'">'+I('adjust')+'<button class="info" data-act="object" data-id="'+o.id+'"><strong>'+clean(o.name)+'</strong><small>'+tc(o.a,true)+' – '+tc(o.b,true)+' · '+clean(KF_PRESETS[o.kf?.preset]?.label||'Float')+'</small></button>'+btn('delObject','trash','Remove object','',o.id)+'</div>').join('')||'<p class="note">No objects yet.</p>')
@@ -498,7 +498,7 @@ function objectSettings(){
  +kfSlider('Move X','from.x',k.from.x,-60,60,'%')+kfSlider('Move Y','from.y',k.from.y,-40,40,'%')+kfSlider('Scale','from.s',k.from.s,20,180,'%')+kfSlider('Rotate','from.r',k.from.r,-90,90,'°')+kfSlider('Opacity','from.o',k.from.o,0,100,'%')+'</div>'
  +'<div class="group"><strong class="heading">End keyframe</strong>'
  +kfSlider('Move X','end.x',k.end.x,-60,60,'%')+kfSlider('Move Y','end.y',k.end.y,-40,40,'%')+kfSlider('Scale','end.s',k.end.s,20,180,'%')+kfSlider('Rotate','end.r',k.end.r,-90,90,'°')+kfSlider('Opacity','end.o',k.end.o,0,100,'%')
- +'<div class="actions">'+action('delObject','Remove object','trash','button',o.id)+'</div></div>'
+ +'<div class="actions">'+action('bgremove','✂️ Remove background','cutout','button')+action('delObject','Remove object','trash','button',o.id)+'</div></div>'
 }
 function panels(){
  const tl=dom('tools'),insp=dom('inspector'),scroll=tl.scrollTop,ip=dom('inspectBody')?.scrollTop||0;
@@ -693,15 +693,97 @@ async function handleFiles(list){
 }
 dom('files').onchange=e=>{const list=[...e.target.files];
  const which=dom('files').dataset.which;if(which==='object'){handleObjectFiles(list)}else if(which==='replace'){handleReplaceFiles(list)}else handleFiles(list)};
+async function addObjectFile(f,kfPreset='float',size=30){
+ const item=await inspectFile(f);if(item.type!=='image')throw Error('not image');
+ registerFile(item);if(db)try{await done(op('files','readwrite').put(item))}catch(e){storageIssue()}
+ const start=clamp(pos,0,Math.max(0,duration()-.5));
+ commit(()=>{const o={id:uid(),assetId:item.id,name:item.name,a:start,b:Math.min(duration(),start+4.2),x:50,y:55,size,kf:makeKf(kfPreset,kfPreset==='riseup'?'out':'ease')};
+  state.objects.push(o);objectId=o.id;kind='object';tab='Motion';pos=start});
+ return item;
+}
+/* ===== v12 background remove: Flow white-bg character/object -> cutout ===== */
+function loadImageEl(file){return new Promise((res,rej)=>{const img=new Image(),url=URL.createObjectURL(file);
+ img.onload=()=>{URL.revokeObjectURL(url);res(img)};img.onerror=()=>{URL.revokeObjectURL(url);rej(Error('image'))};img.src=url})}
+function imageCanvas(img,maxDim=1600){const iw=img.naturalWidth,ih=img.naturalHeight,s=Math.min(1,maxDim/Math.max(iw,ih));
+ const cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(iw*s));cv.height=Math.max(1,Math.round(ih*s));
+ cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);return cv}
+async function isAlreadyCutout(file){try{const img=await loadImageEl(file),cv=imageCanvas(img,420);
+ const d=cv.getContext('2d').getImageData(0,0,cv.width,cv.height);
+ return window.TLSBgRemove&&TLSBgRemove.transparentFraction(d.data,cv.width,cv.height)>.02}catch(e){return false}}
+/* Preview dialog: before / after (checker), tolerance + feather sliders.
+   Resolves {file} cutout PNG, {original:true}, or null cancel. */
+function bgRemoveDialog(file){
+ return new Promise(async resolve=>{
+  let img;try{img=await loadImageEl(file)}catch(e){resolve(null);return}
+  const src=imageCanvas(img,1600),w=src.width,h=src.height;
+  const srcData=src.getContext('2d').getImageData(0,0,w,h);
+  const before=imageCanvas(img,520).toDataURL('image/png');
+  showDialog('Remove background ✂️',
+   '<p class="note">White / light background remove — character, sun, moon, animal, object. Flow-la plain white background generate panna best result.</p>'
+   +'<div class="bgPrev"><figure><img alt="Before" src="'+before+'"><figcaption>Before</figcaption></figure>'
+   +'<figure class="checker"><canvas id="bgAfter" width="'+w+'" height="'+h+'"></canvas><figcaption>After · transparent</figcaption></figure></div>'
+   +'<div class="control"><div class="row"><label>Tolerance</label><output id="bgTolOut">34</output></div><input type="range" id="bgTol" min="0" max="100" step="1" value="34" aria-label="Tolerance"></div>'
+   +'<div class="control"><div class="row"><label>Feather (soft edge)</label><output id="bgFeaOut">2px</output></div><input type="range" id="bgFea" min="0" max="8" step="1" value="2" aria-label="Feather"></div>'
+   +'<p class="note" id="bgStats"></p>'
+   +action('bgapply','Apply cutout ✓','','button primary')+action('bgoriginal','Use original image','','button')+action('bgcancel','Cancel','','button'));
+  let result=null,timer=0;
+  const process=()=>{const tol=+dom('bgTol').value,fea=+dom('bgFea').value;
+   dom('bgTolOut').textContent=tol;dom('bgFeaOut').textContent=fea+'px';
+   const copy=new ImageData(new Uint8ClampedArray(srcData.data),w,h);
+   result=TLSBgRemove.removeLightBackground(copy.data,w,h,{tolerance:tol,feather:fea});
+   result.imageData=copy;
+   dom('bgAfter').getContext('2d').putImageData(copy,0,0);
+   const pct=Math.round(result.removed/result.total*100);
+   dom('bgStats').textContent=pct+'% background removed'+(pct<4?' — background light-a illa, tolerance increase pannunga.':pct>96?' — romba remove aayiduchu, tolerance kammi pannunga.':' · edge clean, white halo illa.');};
+  process();
+  const queue=()=>{clearTimeout(timer);timer=setTimeout(process,90)};
+  dom('bgTol').oninput=queue;dom('bgFea').oninput=queue;
+  const finish=v=>{modal.close();resolve(v)};
+  modal.querySelector('[data-act=bgcancel]').onclick=()=>finish(null);
+  modal.querySelector('[data-act=bgoriginal]').onclick=()=>finish({original:true});
+  modal.querySelector('[data-act=close]').onclick=()=>finish(null);
+  modal.querySelector('[data-act=bgapply]').onclick=()=>{
+   if(!result||!result.bbox){toast('Cutout empty — tolerance kammi pannunga.');return}
+   const pad=6,b=result.bbox,x0=Math.max(0,b.x0-pad),y0=Math.max(0,b.y0-pad);
+   const cw=Math.min(w,b.x1+pad+1)-x0,ch=Math.min(h,b.y1+pad+1)-y0;
+   const full=document.createElement('canvas');full.width=w;full.height=h;
+   full.getContext('2d').putImageData(result.imageData,0,0);
+   const out=document.createElement('canvas');out.width=cw;out.height=ch;
+   out.getContext('2d').drawImage(full,x0,y0,cw,ch,0,0,cw,ch);
+   out.toBlob(blob=>{if(!blob){toast('Cutout failed. Try again.');return}
+    const name=(file.name.replace(/\.[^./]+$/,'')||'cutout')+'-cutout.png';
+    finish({file:new File([blob],name,{type:'image/png'})})},'image/png');};
+ });
+}
 async function handleObjectFiles(list){
  if(!list.length||importing)return;importing=true;
- try{for(const f of list){try{const item=await inspectFile(f);if(item.type!=='image')continue;
-  registerFile(item);if(db)try{await done(op('files','readwrite').put(item))}catch(e){storageIssue()}
-  const start=clamp(pos,0,Math.max(0,duration()-.5));
-  commit(()=>{const o={id:uid(),assetId:item.id,name:item.name,a:start,b:Math.min(duration(),start+4.2),x:50,y:55,size:30,kf:makeKf('float')};
-   state.objects.push(o);objectId=o.id;kind='object';tab='Motion';pos=start});
-  toast('Cutout object added. Choose a keyframe preset.')}catch(e){toast('Could not read that image.')}}}
+ try{for(const f of list){try{
+  if(!f.type.startsWith('image/'))continue;
+  if(await isAlreadyCutout(f)){await addObjectFile(f);toast('Transparent cutout added. Keyframe preset choose pannunga.');continue}
+  const choice=await bgRemoveDialog(f);
+  if(!choice)continue;
+  if(choice.original){await addObjectFile(f);toast('Original image object added.')}
+  else{await addObjectFile(choice.file,'riseup',42);toast('Background removed ✂️ Cutout ready — ★ My Style Rise keyframe set.')}
+ }catch(e){toast('Could not read that image.')}}}
  finally{importing=false}
+}
+async function bgRemoveCurrentObject(){
+ const o=currentObject();if(!o){toast('First add a character / object image.');return}
+ const asset=assets.get(o.assetId);if(!asset?.file){toast('Object image missing — re-upload.');return}
+ const choice=await bgRemoveDialog(asset.file);
+ if(!choice||choice.original)return;
+ try{const item=await inspectFile(choice.file);registerFile(item);
+  if(db)try{await done(op('files','readwrite').put(item))}catch(e){storageIssue()}
+  commit(()=>{o.assetId=item.id;o.name=item.name;delete o.chroma});
+  toast('Background removed ✂️ Object updated, keyframes same.')}catch(e){toast('Cutout apply failed.')}
+}
+async function bgRemoveAsset(id){
+ const asset=assets.get(id);if(!asset?.file||asset.type!=='image')return;
+ if(await isAlreadyCutout(asset.file)){await addObjectFile(asset.file);toast('Transparent cutout added.');return}
+ const choice=await bgRemoveDialog(asset.file);
+ if(!choice)return;
+ try{if(choice.original)await addObjectFile(asset.file);
+  else{await addObjectFile(choice.file,'riseup',42);toast('Background removed ✂️ Cutout ready — ★ My Style Rise.')}}catch(e){toast('Could not add cutout.')}
 }
 window.addEventListener('dragover',e=>{e.preventDefault();if(!modal.open)dom('drop').hidden=false});
 window.addEventListener('dragleave',e=>{if(!e.relatedTarget)dom('drop').hidden=true});
@@ -827,7 +909,7 @@ function newProject(src=''){
  $('[data-act=confirmProject]').onclick=apply
 }
 function showHelp(){
- showDialog('Using Tamil Lyric Studio','<p>Clean studio — no inbuilt songs, stickers or effects. <b>Media</b> imports your images/videos, <b>Music</b> imports your song, <b>Overlay/Cutout</b> uploads your transparent PNG character.</p><p><b>Text</b> adds lyric lines (★ My Style = caps behind character, cursive front, black bars). <b>Keyframe</b> animates down→up rise, position, rotation, scale. <b>Export</b> downloads a real MP4/WebM. ☁ Cloud pill syncs projects between phone + browser.</p><small>Space to play · S to split · F to expand · Ctrl or ⌘ Z to undo.</small>'+action('close','Got it','','button primary'))
+ showDialog('Using Tamil Lyric Studio','<p>Clean studio — no inbuilt songs, stickers or effects. <b>Media</b> imports your images/videos, <b>Music</b> imports your song, <b>Overlay/Cutout</b> uploads a white-background character/object and removes the background in 1 tap (transparent PNG also works).</p><p><b>Text</b> adds lyric lines (★ My Style = caps behind character, cursive front, black bars). <b>Keyframe</b> animates down→up rise, position, rotation, scale. <b>Export</b> downloads a real MP4/WebM. ☁ Cloud pill syncs projects between phone + browser.</p><small>Space to play · S to split · F to expand · Ctrl or ⌘ Z to undo.</small>'+action('close','Got it','','button primary'))
 }
 function ratioModal(){
  showDialog('Canvas size','<div class="cardGrid">'+Object.keys(ratios).map(r=>action('setratio',r+(r==='9:16'?'  Reel':''),'ratio','button '+(r===state.ratio?'primary':''),r)).join('')+'</div><p>Use Fit or Fill under Edit to adjust individual shots.</p>')
@@ -1044,6 +1126,8 @@ function initAction(a,id){
  case 'resetLook':commit(()=>{state.look='Original';state.brightness=state.contrast=state.saturation=state.intensity=100});break;
  case 'layout':commit(()=>state.layout=id);break;
  case 'pickobject':chooseFiles('object');break;
+ case 'bgremove':bgRemoveCurrentObject();break;
+ case 'bgasset':bgRemoveAsset(id);break;
  case 'object':{const o=state.objects.find(x=>x.id===id);if(o){objectId=id;kind='object';pos=clamp(pos,o.a,Math.max(o.a,o.b-.01));panels();draw()}break}
  case 'delObject':commit(()=>{state.objects=state.objects.filter(x=>x.id!==id);objectId=state.objects[0]?.id||''});break;
  case 'objkf':{const o=currentObject();if(o)commit(()=>{o.kf=makeKf(id,o.kf?.ease||'ease');pos=o.a});break}
@@ -1058,7 +1142,7 @@ function initAction(a,id){
  case 'v8':v8Action(id);break;
  case 'toolsearch':toolSearch();break;
  case 'hd':commit(()=>state.hd=state.hd===1080?720:1080);toast('Export quality '+(state.hd===1080?'HD 1080p':'720p'));break;
- case 'stickerheart':chooseFiles('object');toast('Upload your cutout PNG — Motion tab for keyframes');break
+ case 'stickerheart':chooseFiles('object');toast('Upload white-background character/object — background remove preview varum');break
  }
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&!b.disabled)initAction(b.dataset.act,b.dataset.id)});
@@ -1103,7 +1187,7 @@ function renderEditsBar(){
  bar.innerHTML=MAIN_BAR.map(([id,label,icon])=>'<button class="toolBtn mainTool '+(activeTool===id?'on':'')+'" data-act="v8tool" data-id="'+id+'" title="'+label+'">'+I(icon)+'<span>'+label+'</span></button>').join('');
 }
 function toolBtns(list){return '<div class="actions wrap">'+list.map(([id,label,sel])=>action('v8',label,'','button '+(sel?'selected':''),id)).join('')+'</div>'}
-function uploadCutout(){return action('pickobject','Upload transparent PNG','upload','button')+'<p class="note">No inbuilt stickers — upload your own background-removed PNG.</p>'}
+function uploadCutout(){const o=currentObject();return action('pickobject','Upload character / object image','upload','button')+'<p class="note">✂️ White background image upload panna background remove preview varum — Apply cutout = transparent layer + ★ My Style Rise. Transparent PNG direct add.</p>'+(o?action('bgremove','Remove background: '+o.name,'cutout','button'):'')}
 function openTool(id){
  if(id==='editclip'||id==='more'){barMode='all';selected=at().c?.id;kind='clip';renderEditsBar();toast('All tools — ‹ back to main bar');return}
  if(id==='audio'){activeTool='';renderEditsBar();closeToolSheet();openTab(compact.matches?'Mix':'Music');return}
@@ -1127,7 +1211,7 @@ function renderToolSheet(){
  case 'adjust':{const a=c?.adj||{b:100,c:100,s:100};body=slider('Brightness','b',60,145,a.b,1,'%','clipadj')+slider('Contrast','c',60,145,a.c,1,'%','clipadj')+slider('Saturation','s',0,180,a.s,1,'%','clipadj')+toolBtns([['adjreset','Reset adjust']]);break}
  case 'filters':body='<div class="cardGrid smallCards">'+Object.keys(filters).map(f=>'<button class="tone '+(state.look===f?'selected':'')+'" data-act="preset" data-id="'+f+'"><div class="toneArt" style="filter:'+filters[f](1)+'"></div>'+f+'</button>').join('')+'</div>'+slider('Filter strength','intensity',0,100,state.intensity);break;
  case 'blocks':body=toolBtns(['MyStyle','Lyric','Block','Pill','Outline','Box','Bold','Serif'].map(f=>['block:'+f,f==='MyStyle'?'★ My Style':f,t?.style===f]))+toolBtns([['addtext2','Add text block']])+note('★ My Style = your signature: cutout character rises down→up, big caps behind character, coloured cursive front, black bars.');break;
- case 'cutout':body=uploadCutout()+note('Your uploaded cutout gets keyframes in the Motion tab.');break;
+ case 'cutout':body=uploadCutout()+note('Cutout gets ★ My Style Rise keyframes (down → up, black-bar centre band). Fine-tune in Keyframe / Motion.');break;
  case 'overlay':body=uploadCutout()+(state.objects?.length?'<strong class="heading">Overlays</strong><div class="songlist">'+state.objects.map(x=>'<div class="song '+(o===x?'chosenRow':'')+'">'+I('overlay')+'<button class="info" data-act="object" data-id="'+x.id+'"><strong>'+clean(x.name)+'</strong><small>'+tc(x.a,true)+' – '+tc(x.b,true)+'</small></button>'+btn('delObject','trash','Remove object','',x.id)+'</div>').join('')+'</div>':'');break;
  case 'voice':body=toolBtns([['voicetoggle','Voice enhance '+(state.voiceEnhance?'ON':'OFF'),state.voiceEnhance]])+note('EQ + compressor on the music/voice track. Export uses real-time render so it is included.');break;
  case 'crop':body=(c?slider('Crop zoom','zoom',100,220,c.zoom,1,'%','clip'):'')+toolBtns([['fit:fill','Fill',c?.fit==='fill'],['fit:fit','Fit',c?.fit==='fit']])+toolBtns(Object.keys(ratios).map(r=>['ratio:'+r,r,state.ratio===r]));break;

@@ -514,3 +514,11 @@ details[open] summary:after{transform:rotate(225deg)}
 .ploginToggle{background:none;border:0;color:#7dd3fc;font-size:.95rem;font-weight:650;cursor:pointer;padding:14px 8px 4px}
 button.pavatar{cursor:pointer;color:#fff;font-weight:800}
 .pavatar.big{width:48px;height:48px;font-size:20px;margin-left:0}
+
+/* v12 background remove preview */
+.bgPrev{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.bgPrev figure{margin:0;display:flex;flex-direction:column;gap:6px}
+.bgPrev img,.bgPrev canvas{width:100%;height:230px;object-fit:contain;border-radius:12px;background:#fff;border:1px solid var(--line)}
+.bgPrev .checker canvas{background:repeating-conic-gradient(#3a3a44 0% 25%,#23232b 0% 50%) 0 0/22px 22px}
+.bgPrev figcaption{font-size:.78rem;color:var(--dim);text-align:center}
+@media(max-width:560px){.bgPrev img,.bgPrev canvas{height:170px}}
