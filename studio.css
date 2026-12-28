@@ -442,18 +442,15 @@ details[open] summary:after{transform:rotate(225deg)}
 .exportPurple:hover{background:#8b5cf6;color:#fff}
 .tracklabels button span{font-size:.8rem;font-weight:650;color:#8e8e9c;font-variant-numeric:tabular-nums}
 .tracklabels button.on span,.tracklabels button:hover span{color:#fff}
-#vfxlane,.labelVfx{height:30px;position:relative;flex:none}
 #objlane,.labelObj{height:30px;position:relative;flex:none}
 #titles,.labelText{height:30px;display:flex}
-#vfxlane,#objlane,#titles{background:#1d1d23;border-radius:6px}
-.vfxbar,.objbar,.textbar{position:absolute;top:2px;height:calc(100% - 4px);border-radius:6px;cursor:pointer;overflow:hidden;display:flex;align-items:center;padding:0 9px;font-size:.78rem;font-weight:600;white-space:nowrap}
-.vfxbar{background:#8e44ad;color:#fff}
-.vfxbar.selected{box-shadow:inset 0 0 0 2px #fff}
+#objlane,#titles{background:#1d1d23;border-radius:6px}
+.objbar,.textbar{position:absolute;top:2px;height:calc(100% - 4px);border-radius:6px;cursor:pointer;overflow:hidden;display:flex;align-items:center;padding:0 9px;font-size:.78rem;font-weight:600;white-space:nowrap}
 .objbar{background:#b7791f;color:#fff}
 .objbar.selected{box-shadow:inset 0 0 0 2px #fff}
 .textbar{background:#1e9e5a;color:#fff}
 .textbar.selected{background:#23b768;box-shadow:inset 0 0 0 2px #fff}
-.vfxbar span,.objbar span,.textbar span{overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.objbar span,.textbar span{overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .kfDiamond{position:absolute;top:50%;width:9px;height:9px;background:#ffd60a;border:1.5px solid #111;transform:translate(-50%,-50%) rotate(45deg);pointer-events:none;z-index:2}
 .kfDiamond.inline{position:static;display:inline-block;transform:rotate(45deg);flex:none}
 .segDur{position:absolute;top:3px;right:5px;background:#000a;color:#fff;font-size:.68rem;font-weight:650;padding:1px 5px;border-radius:4px;pointer-events:none}
@@ -471,14 +468,30 @@ details[open] summary:after{transform:rotate(225deg)}
 .rulerSlider::-moz-range-thumb{width:5px;height:26px;border:none;border-radius:3px;background:#a78bfa;cursor:pointer}
 #editsBar .mainTool{min-width:64px}
 @media(max-width:850px),(max-height:570px){
- #vfxlane,.labelVfx,#objlane,.labelObj,#titles,.labelText{height:27px}
+ #objlane,.labelObj,#titles,.labelText{height:27px}
  .tracklabels{width:32px}
 }
 @media(max-height:630px) and (max-width:850px){:root{--tl:196px;--lh:34px;--ah:30px}}
 @media(max-height:770px){:root{--tl:252px}}
 
 /* v9 timeline fit + ruler */
-#vfxlane,#objlane,#titles,#film,#wave,.tracklabels>*{flex:none}
+#objlane,#titles,#film,#wave,.tracklabels>*{flex:none}
 .rulerSlider{background:repeating-linear-gradient(90deg,#55555f 0 1px,transparent 1px 14px) center/100% 12px no-repeat!important}
 #editsBar .mainTool{min-width:56px;font-size:.72rem}
 @media(max-width:850px),(max-height:570px){:root{--tl:272px;--lh:40px;--ah:36px}}
+
+/* v10 cloud save */
+.pcloudBadge{position:absolute;right:8px;top:8px;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#000000a8;color:#7dd3fc;backdrop-filter:blur(4px)}
+.pcloudBadge svg{width:15px;height:15px}
+.pcloudIcon.saved{color:#7dd3fc}
+.pcloudIcon.saving{color:#ffd60a;animation:pcloudPulse 1s ease-in-out infinite}
+.pcloudIcon.offline,.pcloudIcon.error{color:#ff9f0a}
+@keyframes pcloudPulse{50%{opacity:.35}}
+.pcloudLabel{display:block;margin:12px 4px 0;color:#c9c9d4;font-size:.9rem;font-weight:600}
+.pcloudLabel .prenameInput{margin-top:6px}
+.pcloudDetails{margin:16px 4px 0;color:#c9c9d4}
+.pcloudDetails summary{cursor:pointer;font-weight:700;padding:10px 0}
+.pcloudSql{width:100%;box-sizing:border-box;background:#101016;color:#a5f3fc;border:1px solid #ffffff22;border-radius:12px;padding:10px;font:12px/1.5 ui-monospace,monospace;resize:vertical}
+.pcloudDetails .psheetBtn{width:100%;margin-top:10px}
+.cloudPill{background:#ffffff14;color:#7dd3fc;border:1px solid #ffffff22;border-radius:999px;padding:7px 12px;font-weight:700;font-size:.85rem;cursor:pointer;white-space:nowrap}
+.cloudPill:active{transform:scale(.96)}

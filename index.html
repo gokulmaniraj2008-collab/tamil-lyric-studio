@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111114">
-<title>Tamil Lyric Studio v9 • Multi-track Editor</title>
+<title>Tamil Lyric Studio v10 • Cloud Save Editor</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff2e7e'/%3E%3Cpath d='M7 20v-8M12 24V8M17 20v-8M22 24V8M27 20v-8' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="studio.css">
 </head>
@@ -17,6 +17,7 @@
  <div class="spacer"></div>
  <button class="topIcon" data-act="toolsearch" title="Search tools" aria-label="Search tools"><i data-icon="search"></i></button>
  <button class="hdBtn" data-act="hd" title="Export quality" aria-label="Export quality">HD</button>
+ <button id="cloudPill" class="cloudPill" hidden title="Cloud save" aria-label="Cloud save settings">☁ Saved</button>
  <button class="topIcon" data-act="settings" title="Settings" aria-label="Settings"><i data-icon="gear"></i></button>
  <button class="button exportPurple" data-act="export">EXPORT</button>
 </header>
@@ -31,11 +32,11 @@
   <button class="float left" data-act="ratio" title="Set aspect ratio"><i data-icon="ratio"></i><span id="ratioLabel">9:16</span><i data-icon="down"></i></button>
   <button class="float right" data-act="expand" title="Expand preview (F)" aria-label="Expand preview"><i data-icon="expand"></i></button>
   <div id="picture"><canvas id="preview" width="540" height="960" role="img" aria-label="Video preview. Click to play or pause."></canvas><div id="loading"><span></span></div></div>
-  <div class="empty" id="empty" hidden><i data-icon="film"></i><h2>Start your edit</h2><button class="primary button" data-act="pickvideo">Choose video or photos</button><button data-act="demo" class="link">Open lyric template</button></div>
+  <div class="empty" id="empty" hidden><i data-icon="film"></i><h2>Clean studio — start your edit</h2><p>No inbuilt songs, stickers or effects. Upload your own media.</p><button class="primary button" data-act="pickvideo">Upload video or photos</button><button data-act="pickaudio" class="link">Upload your song</button></div>
  </section>
  <div class="transport">
   <div class="controls"><button id="togglePlay" data-act="play" title="Play (Space)" aria-label="Play"><i data-icon="play"></i></button>
-  <button data-act="stickerheart" title="Add heart sticker / Motion" aria-label="Add sticker"><i data-icon="heart"></i></button>
+  <button data-act="stickerheart" title="Upload cutout PNG / Motion" aria-label="Upload cutout"><i data-icon="overlay"></i></button>
   <button data-act="previous" title="Previous cut" aria-label="Previous cut"><i data-icon="previous"></i></button>
   <button data-act="next" title="Next cut" aria-label="Next cut"><i data-icon="next"></i></button></div>
   <div class="readout"><span id="elapsed">00:00</span><span id="duration">00:30</span></div>
@@ -63,14 +64,13 @@
  <div id="tracks">
   <div class="tracklabels">
    <div class="blank"></div>
-   <button class="labelVfx" data-act="vfxtab" title="VFX track" aria-label="VFX track"><span>05</span></button>
    <button class="labelObj" data-act="motiontab" title="Cutout / object track" aria-label="Object track"><span>04</span></button>
    <button class="labelText" data-act="texttab" title="Text layers" aria-label="Text layers"><span>03</span></button>
    <button class="labelVideo" data-act="videoaudio" title="Video track" aria-label="Video track"><span>02</span></button>
    <button class="labelSound" data-act="mix" title="Soundtrack settings" aria-label="Soundtrack settings"><span>01</span></button>
   </div>
   <div id="scroller"><div id="strip">
-   <div id="ruler"></div><div id="vfxlane"></div><div id="objlane"></div><div id="titles"></div><div id="film"></div><div id="wave"></div>
+   <div id="ruler"></div><div id="objlane"></div><div id="titles"></div><div id="film"></div><div id="wave"></div>
    <div id="playhead" tabindex="0" role="slider" aria-label="Playhead" aria-valuemin="0"><em></em></div>
   </div></div>
   <button class="moreClip" data-act="pickvideo" title="Add video or photo" aria-label="Add video or photo"><i data-icon="plus"></i></button>
@@ -84,9 +84,9 @@
 <div id="drop" hidden>Drop video, photos or music here</div>
 <div id="notice" role="status" hidden></div>
 <dialog id="modal"></dialog>
-<script src="stickers.js"></script>
 <script src="source.js"></script>
 <script src="mp4.js"></script>
+<script src="cloud.js"></script>
 <script src="studio.js"></script>
 <script src="projects.js"></script>
 </body></html>

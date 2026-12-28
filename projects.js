@@ -1,11 +1,13 @@
 'use strict';
-/* Projects home (Edits-style) — v8.1 polish. Own IndexedDB, editor untouched.
-   Bottom-sheet menus (no prompt/alert/confirm), collapsible search, clean grid. */
+/* Projects home (Edits-style) — v8.1 polish + v10 cloud save (Supabase).
+   Local IndexedDB always works; cloud syncs when an anon key is set in the
+   cloud settings sheet. Latest updated_at wins; offline falls back to local. */
 (function(){
 const home=document.getElementById('home');if(!home)return;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 let view='projects',query='',searchOpen=false,projects=[],currentId=localStorage.getItem('tls_current_id')||'',lastThumb=0,db=null,loaded=false;
+let cloudStatus=(window.TLSCloud&&TLSCloud.configured())?'saved':'local';const cloudTimers={};let syncing=false;
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('tamil_lyric_studio_projects',1);r.onupgradeneeded=()=>r.result.createObjectStore('projects',{keyPath:'id'});r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>rej(r.error)})}
 const tx=(mode,fn)=>new Promise((res,rej)=>{const t=db.transaction('projects',mode),s=t.objectStore('projects');const r=fn(s);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const all=()=>tx('readonly',s=>s.getAll());
@@ -21,15 +23,16 @@ function card(p){
   +'<button class="pthumb" data-h="open" data-id="'+p.id+'" aria-label="Open '+esc(p.name)+'">'
   +(p.thumb?'<img alt="" loading="lazy" src="'+p.thumb+'">':'<span class="pempty">'+icon('film')+'</span>')
   +(p.saved?'<span class="psavedBadge" aria-label="Saved">'+icon('mark')+'</span>':'')
+  +(p.cloud?'<span class="pcloudBadge" aria-label="Saved to cloud" title="Saved to cloud">'+icon('cloud')+'</span>':'')
   +'</button>'
   +'<button class="pdots" data-h="menu" data-id="'+p.id+'" aria-label="Options for '+esc(p.name)+'">'+icon('dots')+'</button>'
   +'<div class="pname" title="'+esc(p.name)+'">'+esc(p.name)+'</div>'
-  +'<div class="pmeta">'+ago(p.updated)+' · '+sizeOf(p)+'</div></div>';
+  +'<div class="pmeta">'+ago(p.updated)+' · '+sizeOf(p)+(p.cloud?' · ☁ cloud':'')+'</div></div>';
 }
 function emptyState(kind){
  if(kind==='search')return '<div class="pemptyState"><div class="pemptyIcon">'+icon('search')+'</div><h3>No results for “'+esc(query)+'”</h3><p>Try a different project name.</p><button class="pcreate" data-h="clearSearch">Clear search</button></div>';
  if(kind==='saved')return '<div class="pemptyState"><div class="pemptyIcon">'+icon('mark')+'</div><h3>Nothing saved yet</h3><p>Tap ⋯ on a project and choose Save. Hearted songs also appear here.</p></div>';
- return '<div class="pemptyState"><div class="pemptyIcon">'+icon('film')+'</div><h3>Your first reel starts here</h3><p>Create a project, add a song, and edit with keyframes.</p><button class="pcreate" data-h="new">'+icon('plus')+' Create project</button></div>';
+ return '<div class="pemptyState"><div class="pemptyIcon">'+icon('film')+'</div><h3>Clean studio — your first reel starts here</h3><p>No inbuilt songs, stickers or effects. Create a project, upload your song + images/cutout, and edit with keyframes + ★ My Style.</p><button class="pcreate" data-h="new">'+icon('plus')+' Create project</button></div>';
 }
 function gridHTML(list,kind){
  if(!list.length)return emptyState(kind);
@@ -52,7 +55,7 @@ async function render(){
   body=gridHTML(saved,'saved')
    +'<h3 class="ph3">Saved songs</h3>'
    +(likedSongs.length?likedSongs.map(s=>'<div class="prow"><span class="prowIcon">🎵</span><div><strong>'+esc(s.name)+'</strong><small>'+esc(s.genre)+'</small></div></div>').join('')
-     :'<p class="pnote">Heart a song in the editor Music tab and it appears here.</p>');
+     :'<p class="pnote">Import a song in the editor Music tab, heart it, and it appears here.</p>');
  }else{
   const totalDur=projects.reduce((n,p)=>n+(p.state?.clips||[]).reduce((a,c)=>a+c.b-c.a,0),0);
   let storage='—';try{const e=await navigator.storage.estimate();storage=(e.usage/1048576).toFixed(1)+' MB used'}catch(e){}
@@ -61,12 +64,12 @@ async function render(){
    +'<div class="pstat"><strong>'+Math.round(totalDur)+'s</strong><span>Total edit length</span></div>'
    +'<div class="pstat"><strong>'+(window.TLS?TLS.getSongs().length:0)+'</strong><span>Songs in catalogue</span></div>'
    +'<div class="pstat"><strong>'+storage+'</strong><span>Browser storage</span></div></div>'
-   +'<p class="pnote">Last edited: '+(projects.length?ago(Math.max(...projects.map(p=>p.updated)))+' ago':'—')+'. Projects autosave in this browser.</p>';
+   +'<p class="pnote">Last edited: '+(projects.length?ago(Math.max(...projects.map(p=>p.updated)))+' ago':'—')+'. '+cloudStatusText()+'</p>';
  }
  const titles={projects:'Projects',saved:'Saved',insights:'Insights'};
  home.innerHTML='<div class="pwrap"><header class="ptop"><button class="ptitle" data-h="title" aria-label="Projects home">'+titles[view]+' '+icon('down')+'</button><div class="pspacer"></div>'
   +'<button class="picon'+(searchOpen&&view==='projects'?' on':'')+'" data-h="search" aria-label="Search projects" aria-expanded="'+(searchOpen&&view==='projects')+'">'+icon('search')+'</button>'
-  +'<button class="picon" data-h="cloud" aria-label="Cloud save status">'+icon('cloud')+'</button>'
+  +'<button class="picon pcloudIcon '+cloudStatus+'" data-h="cloud" aria-label="Cloud save settings" title="'+cloudStatusText()+'">'+icon('cloud')+'</button>'
   +'<button class="picon" data-h="backup" aria-label="Download project backup">'+icon('dl')+'</button>'
   +'<div class="pavatar" title="Tamil AI Reels" aria-label="Tamil AI Reels">🦚</div></header>'
   +'<main class="pbody">'+body+'</main></div>'
@@ -77,17 +80,76 @@ async function render(){
 }
 function show(){home.hidden=false;render()}
 function hide(){closeSheet(true);home.hidden=true}
+/* ---------- Cloud save (v10) ---------- */
+function cloudStatusText(){
+ if(!window.TLSCloud||!TLSCloud.configured())return 'Cloud off — projects autosave in this browser. Tap ☁ to set up cloud.';
+ return {saving:'Saving to cloud…',saved:'Saved to cloud ☁',offline:'Offline — saved in this browser, will sync when online',error:'Cloud sync problem — saved in this browser'}[cloudStatus]||'Saved to cloud ☁';
+}
+function setCloudStatus(st){
+ cloudStatus=st;
+ document.querySelectorAll('.pcloudIcon').forEach(el=>{el.className='picon pcloudIcon '+st;el.title=cloudStatusText()});
+ const pill=document.getElementById('cloudPill');
+ if(pill){pill.hidden=!(window.TLSCloud&&TLSCloud.configured());
+  pill.textContent={saving:'☁ Saving…',saved:'☁ Saved',offline:'☁ Offline',error:'☁ Sync issue'}[st]||'☁ Saved';
+  pill.title=cloudStatusText()}
+ const line=document.getElementById('pcloudLine');if(line)line.textContent=cloudStatusText();
+}
+function scheduleCloud(p){
+ if(!window.TLSCloud||!TLSCloud.configured()||!p)return;
+ clearTimeout(cloudTimers[p.id]);
+ setCloudStatus(navigator.onLine?'saving':'offline');
+ cloudTimers[p.id]=setTimeout(()=>pushCloud(p),1500);
+}
+async function pushCloud(p){
+ if(!TLSCloud.configured())return;
+ if(!navigator.onLine){setCloudStatus('offline');return}
+ try{
+  p.mediaRefs=await TLSCloud.uploadMedia(p);
+  await TLSCloud.push(p);
+  p.cloud=true;await put(p);setCloudStatus('saved');
+  if(!home.hidden)render();
+ }catch(e){setCloudStatus(e.code==='offline'?'offline':'error')}
+}
+async function syncCloud(manual){
+ if(!window.TLSCloud||!TLSCloud.configured()||syncing)return;
+ if(!navigator.onLine){setCloudStatus('offline');if(manual)TLS.toast('Offline — will sync when online');return}
+ syncing=true;setCloudStatus('saving');
+ try{
+  const queue=JSON.parse(localStorage.getItem('tls_cloud_deletes')||'[]');
+  for(const id of queue){try{await TLSCloud.remove(id)}catch(e){}}
+  localStorage.removeItem('tls_cloud_deletes');
+  const rows=await TLSCloud.list();
+  const {merged,toPush}=TLSCloud.mergeProjects(projects,rows);
+  projects=merged;
+  for(const p of projects)await put(p);
+  for(const p of toPush){p.mediaRefs=await TLSCloud.uploadMedia(p);await TLSCloud.push(p);p.cloud=true;await put(p)}
+  setCloudStatus('saved');if(!home.hidden)render();
+  if(manual)TLS.toast('Cloud synced ☁ '+projects.length+' project'+(projects.length===1?'':'s'));
+ }catch(e){
+  setCloudStatus(e.code==='offline'?'offline':'error');
+  if(manual)TLS.toast(e.message||'Cloud sync failed');
+ }finally{syncing=false}
+}
 async function persistCurrent(state,liked,withThumb){
  if(!currentId)return;
  let p=projects.find(x=>x.id===currentId);
  if(!p){p={id:currentId,saved:false};projects.push(p)}
  p.name=cleanName(state.name);state.name=p.name;p.state=JSON.parse(JSON.stringify(state));p.liked=liked;p.updated=Date.now();
  if(withThumb&&Date.now()-lastThumb>4000){const t=window.TLS&&TLS.snapshot();if(t){p.thumb=t;lastThumb=Date.now()}}
- await put(p);
+ await put(p);scheduleCloud(p);
 }
 window.__tlsOnSave=(state,liked)=>{persistCurrent(state,liked,true).catch(()=>{})};
-async function openProject(p){currentId=p.id;localStorage.setItem('tls_current_id',currentId);TLS.loadState(p.state,p.liked||[]);hide()}
-async function createFrom(state){state.name=cleanName(state.name);const p={id:uid(),name:state.name,state,liked:TLS.getLiked(),updated:Date.now(),saved:false,thumb:''};projects.push(p);await put(p);await openProject(p);setTimeout(()=>persistCurrent(TLS.getState(),TLS.getLiked(),true),600)}
+async function openProject(p){
+ currentId=p.id;localStorage.setItem('tls_current_id',currentId);
+ if(window.TLSCloud&&TLSCloud.configured()&&p.mediaRefs&&p.mediaRefs.length){
+  const n=await TLSCloud.downloadMedia(p,item=>TLS.registerCloudFile&&TLS.registerCloudFile(item));
+  if(n)TLS.toast('Restored '+n+' media file'+(n===1?'':'s')+' from cloud ☁');
+ }
+ const missing=window.TLSCloud?TLSCloud.missingMedia(p):[];
+ TLS.loadState(p.state,p.liked||[]);hide();
+ if(missing.length)setTimeout(()=>TLS.toast('Some media is on your other device — re-import it here, or set up the studio-media bucket'),600);
+}
+async function createFrom(state){state.name=cleanName(state.name);const p={id:uid(),name:state.name,state,liked:TLS.getLiked(),updated:Date.now(),saved:false,thumb:''};projects.push(p);await put(p);scheduleCloud(p);await openProject(p);setTimeout(()=>persistCurrent(TLS.getState(),TLS.getLiked(),true),600)}
 
 /* ---------- Bottom sheet (replaces prompt/confirm) ---------- */
 let sheetRoot=null,sheetProject=null;
@@ -101,18 +163,31 @@ function ensureSheet(){
   const b=e.target.closest('[data-sheet]');if(!b)return;
   const a=b.dataset.sheet,p=sheetProject;
   if(a==='close')closeSheet();
+  else if(a==='cloudSaveKey')await saveCloudKey();
+  else if(a==='cloudTest')await testCloud();
+  else if(a==='cloudSync'){closeSheet();await syncCloud(true)}
+  else if(a==='cloudRemoveKey'){TLSCloud.setKey('');setCloudStatus('local');openCloud();TLS.toast('Cloud key removed — local save only')}
+  else if(a==='cloudCopySql'){
+   try{await navigator.clipboard.writeText(TLSCloud.SQL);TLS.toast('SQL copied — paste in Supabase SQL Editor')}
+   catch(e){const t=document.getElementById('pcloudSql');if(t){t.focus();t.select()}TLS.toast('Select the SQL and copy it')}
+  }
   else if(!p)return;
   else if(a==='rename')openRename(p);
   else if(a==='duplicate'){
    const d=JSON.parse(JSON.stringify(p));d.id=uid();d.name=p.name+' copy';if(d.state)d.state.name=d.name;d.updated=Date.now();
-   projects.push(d);await put(d);closeSheet();render();TLS.toast('Duplicated “'+p.name+'”');
+   projects.push(d);await put(d);scheduleCloud(d);closeSheet();render();TLS.toast('Duplicated “'+p.name+'”');
   }
   else if(a==='save'){
-   p.saved=!p.saved;await put(p);closeSheet();render();TLS.toast(p.saved?'Saved to Saved tab 🔖':'Removed from Saved');
+   p.saved=!p.saved;p.updated=Date.now();await put(p);scheduleCloud(p);closeSheet();render();TLS.toast(p.saved?'Saved to Saved tab 🔖':'Removed from Saved');
   }
   else if(a==='delete')openDelete(p);
   else if(a==='deleteConfirm'){
    await del(p.id);projects=projects.filter(x=>x.id!==p.id);
+   if(window.TLSCloud&&TLSCloud.configured()){
+    try{await TLSCloud.remove(p.id)}catch(e){
+     const q=JSON.parse(localStorage.getItem('tls_cloud_deletes')||'[]');q.push(p.id);
+     localStorage.setItem('tls_cloud_deletes',JSON.stringify(q))}}
+
    if(currentId===p.id){currentId='';localStorage.removeItem('tls_current_id')}
    closeSheet();render();TLS.toast('Deleted “'+p.name+'”');
   }
@@ -164,7 +239,7 @@ async function saveRename(p){
  const input=document.getElementById('prenameInput');
  const n=cleanName(input?input.value:p.name);
  p.name=n;if(p.state)p.state.name=n;p.updated=Date.now();
- await put(p);
+ await put(p);scheduleCloud(p);
  if(p.id===currentId&&p.state)TLS.loadState(p.state,p.liked||[]);
  closeSheet();render();TLS.toast('Renamed to “'+n+'”');
 }
@@ -174,6 +249,45 @@ function openDelete(p){
   +'<p class="psheetText">Delete this project? This cannot be undone.</p>'
   +'<div class="psheetBtns"><button class="psheetBtn" data-sheet="close">Cancel</button>'
   +'<button class="psheetBtn dangerBtn" data-sheet="deleteConfirm">'+icon('trash')+' Delete</button></div>');
+}
+
+/* ---------- Cloud settings sheet ---------- */
+function openCloud(){
+ sheetProject=null;
+ const has=window.TLSCloud&&TLSCloud.configured();
+ openSheet('<h3 class="psheetTitle">☁ Cloud save</h3>'
+  +'<p class="psheetText" id="pcloudLine">'+cloudStatusText()+'</p>'
+  +'<p class="psheetText">Projects sync to your free Supabase so phone + browser share them. '
+  +'Paste the <strong>anon public key</strong> once (Supabase dashboard → Settings → API). '
+  +'It stays in this browser only — never in code. Keep it private: anyone with this key can read/write these projects, so do not share it publicly.</p>'
+  +'<label class="pcloudLabel">Supabase URL<input id="pcloudUrl" class="prenameInput" type="url" value="'+esc(TLSCloud.getUrl())+'" autocomplete="off" spellcheck="false"></label>'
+  +'<label class="pcloudLabel">Anon key<input id="pcloudKey" class="prenameInput" type="password" placeholder="'+(has?'•••••••• saved — paste to replace':'eyJ… paste anon key')+'" autocomplete="off" spellcheck="false"></label>'
+  +'<div class="psheetBtns"><button class="psheetBtn" data-sheet="cloudTest">Test connection</button>'
+  +'<button class="psheetBtn primary" data-sheet="cloudSaveKey">'+icon('check')+' Save key</button></div>'
+  +(has?'<div class="psheetBtns"><button class="psheetBtn" data-sheet="cloudSync">Sync now</button>'
+    +'<button class="psheetBtn dangerBtn" data-sheet="cloudRemoveKey">Remove key</button></div>':'')
+  +'<details class="pcloudDetails"><summary>One-time SQL setup (run once in Supabase → SQL Editor)</summary>'
+  +'<textarea id="pcloudSql" class="pcloudSql" readonly rows="10">'+esc(TLSCloud.SQL)+'</textarea>'
+  +'<button class="psheetBtn" data-sheet="cloudCopySql">Copy SQL</button></details>'
+  +'<p class="psheetText">Song/images: project, lyrics, style + thumbnail always sync. Media files also sync if you create the private Storage bucket <strong>studio-media</strong> (SQL above adds its policies); otherwise re-import media on the other device.</p>'
+  +'<button class="paction cancel" data-sheet="close">Close</button>');
+}
+async function saveCloudKey(){
+ const key=(document.getElementById('pcloudKey')?.value||'').trim();
+ const url=(document.getElementById('pcloudUrl')?.value||'').trim();
+ if(url)TLSCloud.setUrl(url);
+ if(key)TLSCloud.setKey(key);
+ if(!TLSCloud.configured()){TLS.toast('Paste the anon key first');return}
+ setCloudStatus('saving');
+ try{await TLSCloud.test();TLS.toast('Cloud connected ☁ Syncing…');closeSheet();await syncCloud(true)}
+ catch(e){setCloudStatus('error');TLS.toast(e.message||'Connection failed')}
+}
+async function testCloud(){
+ const key=(document.getElementById('pcloudKey')?.value||'').trim();
+ const url=(document.getElementById('pcloudUrl')?.value||'').trim();
+ if(url)TLSCloud.setUrl(url);
+ try{await TLSCloud.test(key||undefined);TLS.toast('Connection OK ☁ Table ready')}
+ catch(e){TLS.toast(e.message||'Connection failed')}
 }
 
 /* ---------- Home events ---------- */
@@ -193,7 +307,7 @@ home.addEventListener('click',async e=>{
   render();
  }
  else if(a==='clearSearch'){query='';render()}
- else if(a==='cloud'){TLS.toast('Projects autosave in this browser ☁️')}
+ else if(a==='cloud'){openCloud()}
  else if(a==='backup'){const blob=new Blob([JSON.stringify(projects.map(({thumb,...p})=>p),null,1)],{type:'application/json'});const a2=document.createElement('a');a2.href=URL.createObjectURL(blob);a2.download='tamil-lyric-studio-projects.json';a2.click();URL.revokeObjectURL(a2.href)}
  else if(a==='new'){const s=TLS.initial();s.name='Untitled Reel';createFrom(s)}
  else if(a==='open'){const p=projects.find(x=>x.id===id);if(p)openProject(p)}
@@ -220,13 +334,18 @@ document.addEventListener('keydown',e=>{
  const wait=setInterval(async()=>{
   if(!window.TLS||!TLS.ready())return;clearInterval(wait);
   if(!projects.length){
-   const s=TLS.getState();s.name=cleanName(s.name);
-   const p={id:uid(),name:s.name,state:s,liked:TLS.getLiked(),updated:Date.now(),saved:false,thumb:TLS.snapshot()};
-   projects=[p];currentId=p.id;localStorage.setItem('tls_current_id',currentId);await put(p);
+   currentId='';localStorage.removeItem('tls_current_id'); /* clean studio: no seeded/inbuilt project */
   }else if(!projects.some(p=>p.id===currentId)){
    currentId=projects.slice().sort((a,b)=>b.updated-a.updated)[0].id;localStorage.setItem('tls_current_id',currentId);
   }
-  loaded=true;show();
+  loaded=true;show();setCloudStatus(cloudStatus);
+  if(window.TLSCloud&&TLSCloud.configured())syncCloud(false);
  },150);
 })();
+window.addEventListener('offline',()=>{if(window.TLSCloud&&TLSCloud.configured())setCloudStatus('offline')});
+window.addEventListener('online',()=>{if(window.TLSCloud&&TLSCloud.configured())syncCloud(false)});
+document.getElementById('cloudPill')?.addEventListener('click',async()=>{
+ try{await persistCurrent(TLS.getState(),TLS.getLiked(),true)}catch(e){}
+ view='projects';show();openCloud();
+});
 })();

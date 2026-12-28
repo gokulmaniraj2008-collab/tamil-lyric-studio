@@ -4,6 +4,11 @@ Free Tamil lyric video editor — mobile + desktop responsive.
 Live: https://tamil-lyric-studio.vercel.app
 Repo: https://github.com/gokulmaniraj2008-collab/tamil-lyric-studio
 
+## v10 — Cloud save + clean studio (no inbuilt materials)
+- Cloud save via free Supabase (project `tamil-lyric-studio`): tap ☁ on Projects (or the cloud pill in the editor), paste the anon public key once — it is stored in that browser's localStorage only, never in code/repo. Project JSON + thumbnail sync to table `studio_projects`; autosave debounce, sync status (Saving / Saved to cloud / Offline), latest `updated_at` wins, offline falls back to IndexedDB and syncs when back online; cloud projects show a ☁ badge. One-time SQL is in the cloud settings sheet (Copy SQL) — run it once in Supabase SQL Editor. Keep the anon key private: anyone with it can read/write these projects.
+- Media: uploaded MP3/images also sync if a private Storage bucket `studio-media` exists (SQL adds its policies); otherwise project/lyrics/style sync and media is re-imported on the other device (studio tells you).
+- Clean studio: ALL inbuilt materials removed — no butterfly/VFX/effects presets, no sticker/cutout library (`stickers.js` deleted), no song catalogue, no demo scenes, no seeded project. Studio starts empty; upload your own song, images/videos and transparent PNG cutouts. Tools remain: multi-track timeline (04 cutout / 03 text / 02 video / 01 audio), keyframes + ★ My Style Rise, text styles, filters/adjust, transitions, export. Older projects are sanitized on load (inbuilt demo clips/stickers/VFX/catalogue music stripped; your uploads/text kept).
+
 ## v9 — Multi-track timeline (VivaCut-style)
 - Numbered layer tracks 05–01: purple VFX clips (Float F2, Butterfly, Sparkle, Petals, Bokeh — timed clips, tap to change type/start/end/duplicate/delete), cutout/object track, green lyric text clips, video/photo thumbnail strip with duration labels, magenta audio track; white playhead, time ruler, zoom/scroll, selected clip white border + handles
 - Keyframe panel: Position chip with diamond, ←↑↓→ nudge, X/Y/Z Rotation ruler sliders with degrees + Scale/Opacity, add/remove mid keyframe at playhead; diamond markers on text/object clips; X/Y rotation is a 2.5D tilt (preview + export)
@@ -53,9 +58,9 @@ Built on the user-provided Isai Studio source base, rebranded and Tamil-first:
 ## Files
 - `index.html`, `studio.css`, `studio.js` — editor UI/logic
 - `projects.js` — Projects home page
-- `stickers.js` — built-in transparent cutout stickers (embedded)
+- `cloud.js` — Supabase cloud save (key entered in-app, localStorage only)
 - `mp4.js` — MP4 writer/composer, `source.js` — local MP4 indexer
-- No build step, no media folder needed (generated scenes/tracks, inline logo)
-- Supabase (optional later): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` env placeholders only, no keys in code
+- No build step, no inbuilt media/materials — user uploads only
+- Supabase cloud save: anon key pasted in the studio cloud sheet, stored in browser localStorage, never in code/repo
 
 Deploy: push to GitHub `main` → Vercel auto-deploys.
