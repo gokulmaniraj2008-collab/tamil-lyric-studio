@@ -4,7 +4,7 @@
    (<user_id>/<project_id>/...). User token forwarded for Storage RLS.
    Note: Vercel serverless request body limit ~4.5 MB, so large files
    fall back to local-only (client handles gracefully). */
-const { config, send, supa, getUser } = require('./_lib');
+const { config, send, supa, getUser, requireCurrentClient } = require('./_lib');
 const MAX_BODY = 4 * 1024 * 1024;
 function validPath(p) {
   return typeof p === 'string' && p.length > 0 && p.length <= 300
@@ -31,6 +31,7 @@ module.exports = async (req, res) => {
       return res.end(buf);
     }
     if (req.method === 'POST') {
+      if (!requireCurrentClient(req, res)) return;
       const chunks = []; let size = 0;
       for await (const c of req) { size += c.length; if (size > MAX_BODY) return send(res, 413, { error: 'too_large', message: 'Media over 4 MB — kept local only' }); chunks.push(c); }
       const r = await supa(cfg, url, { method: 'POST',
@@ -40,6 +41,7 @@ module.exports = async (req, res) => {
       return send(res, 200, { ok: true });
     }
     if (req.method === 'DELETE') {
+      if (!requireCurrentClient(req, res)) return;
       /* Delete one media object (project delete = local + cloud + media).
          Path already validated + scoped to the signed-in user's folder. */
       const r = await supa(cfg, url, { method: 'DELETE' }, auth.token);

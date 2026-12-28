@@ -97,4 +97,24 @@ async function getUser(req, res, cfg) {
     return user ? { user, token: s.access_token } : null;
   } catch (e) { return null; }
 }
-module.exports = { config, send, readBody, cookies, setSession, clearSession, supa, fetchUser, getUser, AT, RT };
+/* Client version guard (v11.5): old cached clients (pre-11.5) must not
+   write or delete cloud rows — an old phone re-pushing a deleted
+   project and watermark/cleanup-deleting a live row was a live
+   failure mode. Reads stay open so old clients can still load and
+   then refresh. Header: X-TLS-Client-Version: 11.5 */
+const MIN_WRITE_VERSION = [11, 5];
+function clientVersionOk(req) {
+  const v = String((req.headers && req.headers['x-tls-client-version']) || '');
+  const m = v.match(/^(\d+)\.(\d+)/);
+  if (!m) return false;
+  const major = +m[1], minor = +m[2];
+  return major > MIN_WRITE_VERSION[0]
+    || (major === MIN_WRITE_VERSION[0] && minor >= MIN_WRITE_VERSION[1]);
+}
+function requireCurrentClient(req, res) {
+  if (clientVersionOk(req)) return true;
+  send(res, 426, { error: 'upgrade_required',
+    message: 'Studio updated — refresh this page to continue syncing' });
+  return false;
+}
+module.exports = { config, send, readBody, cookies, setSession, clearSession, supa, fetchUser, getUser, AT, RT, clientVersionOk, requireCurrentClient };

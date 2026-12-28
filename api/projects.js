@@ -4,7 +4,7 @@
    The user's own access token is forwarded to Supabase so Row Level
    Security (auth.uid() = user_id) also applies. Key/tokens server-side only.
    SQL migration: see README v11 / cloud settings sheet. */
-const { config, send, readBody, supa, getUser } = require('./_lib');
+const { config, send, readBody, supa, getUser, requireCurrentClient } = require('./_lib');
 const MAX_BODY = 4 * 1024 * 1024;
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 function validRow(r) {
@@ -36,17 +36,28 @@ module.exports = async (req, res) => {
       return send(res, 200, ping ? { ok: true, direct: true, user: auth.user } : JSON.parse(text || '[]'));
     }
     if (req.method === 'POST') {
+      if (!requireCurrentClient(req, res)) return;
       let row; try { row = JSON.parse(await readBody(req, MAX_BODY)); } catch (e) {
         return send(res, e.status || 400, { error: 'bad_body', message: e.message || 'Invalid JSON' }); }
       if (!validRow(row)) return send(res, 400, { error: 'bad_row', message: 'Invalid project' });
       /* Never overwrite another user's project with the same id.
          Legacy rows with user_id null are claimed by the first saver. */
       const chk = await supa(cfg, '/rest/v1/studio_projects?id=eq.' + encodeURIComponent(row.id)
-        + '&select=user_id', { headers }, auth.token);
+        + '&select=user_id,updated_at,name', { headers }, auth.token);
       if (chk.ok) {
         const found = await chk.json().catch(() => []);
         if (found.length && found[0].user_id && found[0].user_id !== uid)
           return send(res, 403, { error: 'not_owner', message: 'This project belongs to another account' });
+        /* Stale-write guard: a device pushing an older updated_at must
+           not overwrite a newer row (old phone re-pushing a renamed/
+           deleted-era copy). Equal timestamps with different content
+           still write — that is the v11.5 heal path for diverged rows. */
+        const existingAt = found.length ? Date.parse(found[0].updated_at) : NaN;
+        const incomingAt = Date.parse(row.updated_at || '');
+        if (found.length && Number.isFinite(existingAt) && Number.isFinite(incomingAt)
+            && incomingAt < existingAt)
+          return send(res, 409, { error: 'stale_write',
+            message: 'A newer version is already in the cloud — sync to refresh' });
       }
       const clean = { id: row.id, user_id: uid, name: row.name, state: row.state, liked: row.liked || [],
         saved: !!row.saved, thumb: row.thumb || null, media: row.media || [],
@@ -58,6 +69,7 @@ module.exports = async (req, res) => {
       return send(res, 200, { ok: true });
     }
     if (req.method === 'DELETE') {
+      if (!requireCurrentClient(req, res)) return;
       /* v11.3 direct database delete (storage maintenance): hard-delete
          the row, no tombstone left behind. Owner-scoped; legacy
          pre-login rows (user_id null) are deletable by the signed-in
