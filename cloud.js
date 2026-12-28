@@ -80,10 +80,15 @@ function rowToProject(r){
    - legacy cloud rows (user_id null) pulled from the server are pushed back
      once so the server stamps this account as owner;
    - empty local list never deletes anything: cloud rows always merge in. */
-function mergeProjects(local,cloudRows){
- const byId=new Map(),toPush=[],cloudIds=new Set();
- for(const p of local||[])byId.set(p.id,{...p});
+const isTombstone=r=>!!(r&&r.state&&r.state.__deleted);
+function mergeProjects(local,cloudRows,deletedIds){
+ const byId=new Map(),toPush=[],cloudIds=new Set(),toDelete=[];
+ const dead=new Set(deletedIds||[]);
+ for(const p of local||[])if(!dead.has(p.id))byId.set(p.id,{...p});
  for(const r of cloudRows||[]){
+  /* Tombstone row = project deleted on another device: drop the local
+     copy too, never re-push it (delete everywhere, no resurrection). */
+  if(isTombstone(r)||dead.has(r.id)){byId.delete(r.id);if(!toDelete.includes(r.id))toDelete.push(r.id);continue}
   cloudIds.add(r.id);
   const c=rowToProject(r),l=byId.get(c.id);
   if(!l){byId.set(c.id,c);if(c.legacy)toPush.push(c)}
@@ -92,7 +97,7 @@ function mergeProjects(local,cloudRows){
    if(l.updated>c.updated||c.legacy)toPush.push(byId.get(c.id))}
  }
  for(const p of byId.values())if(!cloudIds.has(p.id)&&!toPush.includes(p))toPush.push(p);
- return {merged:[...byId.values()].sort((a,b)=>b.updated-a.updated),toPush};
+ return {merged:[...byId.values()].sort((a,b)=>b.updated-a.updated),toPush,toDelete};
 }
 function mediaIdsOf(state){
  const ids=new Set();if(!state)return[];
@@ -121,8 +126,23 @@ async function list(){
  const res=await directReq('/api/projects',{method:'GET'});return res.json()}
 async function push(p){
  return directReq('/api/projects',{method:'POST',body:JSON.stringify(projectToRow(p))})}
-async function remove(id){
- return directReq('/api/projects?id='+encodeURIComponent(id),{method:'DELETE'})}
+/* Delete everywhere: media objects first, then replace the cloud row
+   with a tiny tombstone ({__deleted:true}, no name/thumb/state/media)
+   instead of hard-deleting it. A hard delete would let another device
+   that still has a local copy re-push ("resurrect") the project on its
+   next sync; the tombstone tells every device to drop its local copy.
+   Throws on failure so the caller can queue + retry (offline). */
+async function remove(id,mediaRefs){
+ for(const ref of mediaRefs||[]){
+  if(!ref||!ref.path)continue;
+  const res=await fetch('/api/media?path='+encodeURIComponent(ref.path),
+   {method:'DELETE',credentials:'same-origin'});
+  if(!res.ok&&res.status!==404)throw Object.assign(new Error('Media delete failed'),{code:'http'+res.status});
+ }
+ return directReq('/api/projects',{method:'POST',body:JSON.stringify({
+  id,name:'',state:{__deleted:true},liked:[],saved:false,thumb:null,media:[],
+  updated_at:new Date().toISOString()})});
+}
 
 /* ---- media in Storage bucket `studio-media` (optional, graceful) ---- */
 function localFiles(){
@@ -183,7 +203,7 @@ function missingMedia(p){
 }
 
 const api={DEFAULT_URL,SQL,loggedIn,isDirect,configured,
- projectToRow,rowToProject,mergeProjects,mediaIdsOf,test,list,push,remove,
+ projectToRow,rowToProject,mergeProjects,mediaIdsOf,isTombstone,test,list,push,remove,
  uploadMedia,downloadMedia,missingMedia};
 global.TLSCloud=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;

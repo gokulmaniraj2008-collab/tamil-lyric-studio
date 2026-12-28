@@ -8,6 +8,23 @@
 const home=document.getElementById('home');if(!home)return;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+function newId(){let id=uid();while(projects.some(p=>p.id===id)||deletedIds.has(id))id=uid();return id}
+/* Tombstones: ids deleted on this device. Kept (capped) so a stale sync
+   list or pending autosave timer can never resurrect a deleted project;
+   the cloud row itself becomes a {__deleted} tombstone (see cloud.js)
+   so other devices drop their local copy on next sync. */
+const deletedIds=new Set(JSON.parse(localStorage.getItem('tls_deleted_ids')||'[]'));
+function markDeleted(id){
+ deletedIds.add(id);
+ try{localStorage.setItem('tls_deleted_ids',JSON.stringify([...deletedIds].slice(-200)))}catch(e){}
+ clearTimeout(cloudTimers[id]);delete cloudTimers[id];
+}
+function deleteQueue(){try{return JSON.parse(localStorage.getItem('tls_cloud_deletes')||'[]')}catch(e){return[]}}
+function setDeleteQueue(q){try{localStorage.setItem('tls_cloud_deletes',JSON.stringify(q))}catch(e){}}
+function queueCloudDelete(id,media){
+ const q=deleteQueue().filter(e=>(typeof e==='string'?e:e.id)!==id);
+ q.push({id,media:media||[],at:Date.now()});setDeleteQueue(q);
+}
 let view='projects',query='',searchOpen=false,projects=[],currentId=localStorage.getItem('tls_current_id')||'',lastThumb=0,db=null,loaded=false;
 let cloudStatus='local',authMode='signin',authBusy=false,authError='';const cloudTimers={};let syncing=false;
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('tamil_lyric_studio_projects',1);r.onupgradeneeded=()=>r.result.createObjectStore('projects',{keyPath:'id'});r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>rej(r.error)})}
@@ -76,10 +93,15 @@ function renderLogin(){
 }
 async function loadLocal(){
  if(!db)await openDB();
- projects=await all();
+ projects=(await all()).filter(p=>!deletedIds.has(p.id));
  for(const p of projects){
-  const n=cleanName(p.name);
-  if(n!==p.name){p.name=n;if(p.state)p.state.name=n;await put(p)}
+  const n=cleanName(p.name);let dirty=false;
+  if(n!==p.name){p.name=n;if(p.state)p.state.name=n;dirty=true}
+  /* Heal stale-thumbnail bug: an empty project (no clips) cannot have a
+     real thumbnail — any thumb on it was copied from the previous
+     project's canvas. Clear it and bump updated so sync pushes the fix. */
+  if(p.thumb&&!(p.state&&p.state.clips&&p.state.clips.length)){p.thumb='';p.updated=Date.now();dirty=true}
+  if(dirty)await put(p);
  }
 }
 async function afterLogin(){
@@ -152,13 +174,13 @@ function setCloudStatus(st){
  const line=document.getElementById('pcloudLine');if(line)line.textContent=cloudStatusText();
 }
 function scheduleCloud(p){
- if(!window.TLSCloud||!TLSCloud.configured()||!p)return;
+ if(!window.TLSCloud||!TLSCloud.configured()||!p||deletedIds.has(p.id))return;
  clearTimeout(cloudTimers[p.id]);
  setCloudStatus(navigator.onLine?'saving':'offline');
  cloudTimers[p.id]=setTimeout(()=>pushCloud(p),1500);
 }
 async function pushCloud(p){
- if(!TLSCloud.configured())return;
+ if(!TLSCloud.configured()||deletedIds.has(p.id)||!projects.some(x=>x.id===p.id))return;
  if(!navigator.onLine){setCloudStatus('offline');return}
  try{
   p.mediaRefs=await TLSCloud.uploadMedia(p);
@@ -173,11 +195,25 @@ async function syncCloud(manual){
  syncing=true;setCloudStatus('saving');
  try{
   if(!db)await loadLocal(); /* fresh-device login: db may not be open yet */
-  const queue=JSON.parse(localStorage.getItem('tls_cloud_deletes')||'[]');
-  for(const id of queue){try{await TLSCloud.remove(id)}catch(e){}}
-  localStorage.removeItem('tls_cloud_deletes');
+  /* Offline deletes first; keep entries that still fail queued for the
+     next sync instead of dropping them (delete must reach the cloud). */
+  const queue=deleteQueue(),stillQueued=[];
+  for(const e of queue){
+   const id=typeof e==='string'?e:e.id,media=typeof e==='string'?[]:(e.media||[]);
+   markDeleted(id);
+   try{await TLSCloud.remove(id,media)}catch(err){stillQueued.push({id,media,at:Date.now()})}
+  }
+  setDeleteQueue(stillQueued);
   const rows=await TLSCloud.list();
-  const {merged,toPush}=TLSCloud.mergeProjects(projects,rows);
+  const {merged,toPush,toDelete}=TLSCloud.mergeProjects(projects,rows,deletedIds);
+  /* Deleted on another device (cloud tombstone): drop local copy + its
+     local media here too, so delete really is everywhere. */
+  for(const id of toDelete||[]){
+   const gone=projects.find(x=>x.id===id);
+   markDeleted(id);await del(id);
+   if(gone)await deleteLocalMedia(gone,merged);
+   if(currentId===id){currentId='';localStorage.removeItem('tls_current_id')}
+  }
   projects=merged;
   for(const p of projects)await put(p);
   for(const p of toPush){p.mediaRefs=await TLSCloud.uploadMedia(p);await TLSCloud.push(p);p.cloud=true;p.legacy=false;await put(p)}
@@ -188,12 +224,37 @@ async function syncCloud(manual){
   if(manual)TLS.toast(e.message||'Cloud sync failed');
  }finally{syncing=false}
 }
+/* Remove this project's imported files from the editor's local file
+   store — only ids no remaining project still references. */
+function deleteLocalMedia(p,remaining){
+ return new Promise(resolve=>{
+  try{
+   const mine=window.TLSCloud?TLSCloud.mediaIdsOf(p.state):[];
+   if(!mine.length)return resolve();
+   const keep=new Set();
+   for(const o of remaining||[])for(const id of (window.TLSCloud?TLSCloud.mediaIdsOf(o.state):[]))keep.add(id);
+   const drop=mine.filter(id=>!keep.has(id));
+   if(!drop.length)return resolve();
+   const r=indexedDB.open('tamil_lyric_studio_6',1);
+   r.onsuccess=()=>{try{
+     const s=r.result.transaction('files','readwrite').objectStore('files');
+     drop.forEach(id=>s.delete(id));
+     s.transaction.oncomplete=()=>resolve();s.transaction.onerror=()=>resolve();
+    }catch(e){resolve()}};
+   r.onerror=()=>resolve();
+  }catch(e){resolve()}
+ });
+}
 async function persistCurrent(state,liked,withThumb){
- if(!currentId)return;
+ if(!currentId||deletedIds.has(currentId))return;
  let p=projects.find(x=>x.id===currentId);
- if(!p){p={id:currentId,saved:false};projects.push(p)}
+ if(!p){p={id:currentId,saved:false,thumb:''};projects.push(p)}
  p.name=cleanName(state.name);state.name=p.name;p.state=JSON.parse(JSON.stringify(state));p.liked=liked;p.updated=Date.now();
- if(withThumb&&Date.now()-lastThumb>4000){const t=window.TLS&&TLS.snapshot();if(t){p.thumb=t;lastThumb=Date.now()}}
+ /* Thumbnail belongs to THIS project only: snapshot only when it has
+    its own clips; an empty project gets the blank placeholder, never
+    the previous project's canvas frame. */
+ if(!(state.clips&&state.clips.length))p.thumb='';
+ else if(withThumb&&Date.now()-lastThumb>4000){const t=window.TLS&&TLS.snapshot();if(t){p.thumb=t;lastThumb=Date.now()}}
  await put(p);scheduleCloud(p);
 }
 window.__tlsOnSave=(state,liked)=>{persistCurrent(state,liked,true).catch(()=>{})};
@@ -207,7 +268,14 @@ async function openProject(p){
  TLS.loadState(p.state,p.liked||[]);hide();
  if(missing.length)setTimeout(()=>TLS.toast('Some media is on your other device — re-import it here, or set up the studio-media bucket'),600);
 }
-async function createFrom(state){state.name=cleanName(state.name);const p={id:uid(),name:state.name,state,liked:TLS.getLiked(),updated:Date.now(),saved:false,thumb:''};projects.push(p);await put(p);scheduleCloud(p);await openProject(p);setTimeout(()=>persistCurrent(TLS.getState(),TLS.getLiked(),true),600)}
+async function createFrom(state){
+ /* Fresh project = unique id + deep-copied empty state + blank thumb.
+    No delayed snapshot persist: that captured the previous project's
+    canvas frame onto the new card (shared-thumbnail bug). */
+ const s=JSON.parse(JSON.stringify(state));s.name=cleanName(s.name);
+ const p={id:newId(),name:s.name,state:s,liked:[...TLS.getLiked()],updated:Date.now(),saved:false,thumb:'',mediaRefs:[]};
+ projects.push(p);await put(p);scheduleCloud(p);await openProject(p);
+}
 
 /* ---------- Bottom sheet (replaces prompt/confirm) ---------- */
 let sheetRoot=null,sheetProject=null;
@@ -236,7 +304,7 @@ function ensureSheet(){
   else if(!p)return;
   else if(a==='rename')openRename(p);
   else if(a==='duplicate'){
-   const d=JSON.parse(JSON.stringify(p));d.id=uid();d.name=p.name+' copy';if(d.state)d.state.name=d.name;d.updated=Date.now();
+   const d=JSON.parse(JSON.stringify(p));d.id=newId();d.name=p.name+' copy';if(d.state)d.state.name=d.name;d.updated=Date.now();d.cloud=false;
    projects.push(d);await put(d);scheduleCloud(d);closeSheet();render();TLS.toast('Duplicated “'+p.name+'”');
   }
   else if(a==='save'){
@@ -244,14 +312,25 @@ function ensureSheet(){
   }
   else if(a==='delete')openDelete(p);
   else if(a==='deleteConfirm'){
+   /* Delete EVERYWHERE (user rule): this device + cloud row + cloud
+      media + local media files. Tombstone first + cancel any pending
+      autosave so nothing can re-push/resurrect it; offline or failed
+      cloud delete stays queued and retries on every sync. Only this
+      project id is touched — other projects stay. */
+   const media=p.mediaRefs||[];
+   markDeleted(p.id);
    await del(p.id);projects=projects.filter(x=>x.id!==p.id);
-   if(window.TLSCloud&&TLSCloud.configured()){
-    try{await TLSCloud.remove(p.id)}catch(e){
-     const q=JSON.parse(localStorage.getItem('tls_cloud_deletes')||'[]');q.push(p.id);
-     localStorage.setItem('tls_cloud_deletes',JSON.stringify(q))}}
-
+   await deleteLocalMedia(p,projects);
+   let cloudDone=false;
+   if(window.TLSCloud&&TLSCloud.configured()&&navigator.onLine){
+    try{await TLSCloud.remove(p.id,media);cloudDone=true}
+    catch(e){queueCloudDelete(p.id,media)}
+   }else if(window.TLSCloud&&TLSCloud.configured()){
+    queueCloudDelete(p.id,media);
+   }
    if(currentId===p.id){currentId='';localStorage.removeItem('tls_current_id')}
-   closeSheet();render();TLS.toast('Deleted “'+p.name+'”');
+   closeSheet();render();
+   TLS.toast(cloudDone?'Deleted everywhere ☁ “'+p.name+'”':'Deleted here — cloud delete queued ☁');
   }
   else if(a==='renameSave')await saveRename(p);
  });
@@ -308,7 +387,7 @@ async function saveRename(p){
 function openDelete(p){
  sheetProject=p;
  openSheet(sheetHead(p)
-  +'<p class="psheetText">Delete this project? This cannot be undone.</p>'
+  +'<p class="psheetText">Delete this project from this device AND cloud? It will disappear everywhere. This cannot be undone.</p>'
   +'<div class="psheetBtns"><button class="psheetBtn" data-sheet="close">Cancel</button>'
   +'<button class="psheetBtn dangerBtn" data-sheet="deleteConfirm">'+icon('trash')+' Delete</button></div>');
 }

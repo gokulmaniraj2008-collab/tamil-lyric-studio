@@ -4,6 +4,10 @@ Free Tamil lyric video editor — mobile + desktop responsive.
 Live: https://tamil-lyric-studio.vercel.app
 Repo: https://github.com/gokulmaniraj2008-collab/tamil-lyric-studio
 
+## v11.2 — Delete everywhere + own-thumbnail fix
+- Delete = everywhere (user rule): local IndexedDB project + local media files (only ids no other project uses) + cloud media objects (`api/media.js` DELETE, owner-folder scoped) + cloud row replaced by a tiny `{__deleted:true}` tombstone. Offline/failed cloud deletes stay in a retry queue (`tls_cloud_deletes`, entries keep media paths) and retry on every sync; a local tombstone list (`tls_deleted_ids`) + cancelling pending autosave timers stops resurrection. Other devices seeing the tombstone drop their local copy + media on next sync. Only the deleted project id is touched.
+- Shared-thumbnail bug fixed: `draw()` returned early for an empty project, leaving the previous project's frame on canvas, and the new-project delayed snapshot captured it onto the new card. Now empty draw clears the canvas, `snapshot()` returns blank with no clips, new projects get a unique id + deep-copied empty state + blank thumb with no delayed snapshot, and existing empty projects with a stale thumb are healed (cleared + re-synced) on load.
+
 ## v11.1 — Cloud sync pull fix (phone empty Projects)
 - Root cause: projects synced pre-login (v10) have `user_id = null`; the v11 per-user list (`user_id = me`) + owner RLS made them invisible, and local copies already flagged `cloud:true` were never re-pushed to claim them — so a fresh phone login showed an empty clean studio with "Saved to cloud". Also, login-from-form ran sync before IndexedDB was opened.
 - Fix: API list includes legacy `user_id is null` rows; merge pulls them and pushes back once to stamp the account as owner; local projects missing from the cloud list re-push regardless of the local cloud flag; login loads local DB before sync; Sync now = pull + push. Empty local list never deletes cloud projects.

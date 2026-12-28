@@ -286,7 +286,10 @@ function captionDraw(t,w,h,now=pos,part=''){
  ctx.restore();ctx.restore()
 }
 function draw(){
- const info=at(),c=info.c;if(!c||!activeMedia)return;
+ const info=at(),c=info.c;
+ if(!c||!activeMedia){ /* empty project: clear, never leave previous project's frame on canvas */
+  ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);return}
+
  const el=activeMedia, w=canvas.width,h=canvas.height,iw=el.videoWidth||el.naturalWidth,ih=el.videoHeight||el.naturalHeight;
  if(!iw||!ih||('readyState'in el&&el.readyState<2))return;
  let t=pos;if(!running&&pos-info.start<1.4)t=Math.min(info.end-.02,info.start+1.4);
@@ -1361,8 +1364,9 @@ window.TLS={
  getSongs:()=>songs.map(s=>({id:s.id,name:s.name,genre:s.genre,licence:s.licence||'',duration:s.duration})),
  duration:()=>duration(),
  initial:()=>initial(),
- snapshot(){try{draw();const c=document.createElement('canvas');c.width=270;c.height=480;c.getContext('2d').drawImage(canvas,0,0,270,480);return c.toDataURL('image/jpeg',.72)}catch(e){return ''}},
- loadState(s,likedArr){stop();endListen();state=copy(s);ensureV6();if(Array.isArray(likedArr))liked=new Set(likedArr);pos=0;past=[];future=[];selected=state.clips[0]?.id;kind=state.music?'song':'clip';tab='Music';constrain();refresh();saveSoon()},
+ snapshot(){try{if(!state.clips.length)return ''; /* empty project = blank thumb, never another project's frame */
+  draw();const c=document.createElement('canvas');c.width=270;c.height=480;c.getContext('2d').drawImage(canvas,0,0,270,480);return c.toDataURL('image/jpeg',.72)}catch(e){return ''}},
+ loadState(s,likedArr){stop();endListen();activeMedia=null;ctx.fillStyle='black';ctx.fillRect(0,0,canvas.width,canvas.height);state=copy(s);ensureV6();if(Array.isArray(likedArr))liked=new Set(likedArr);pos=0;past=[];future=[];selected=state.clips[0]?.id;kind=state.music?'song':'clip';tab='Music';constrain();refresh();saveSoon()},
  hasMedia:id=>assets.has(id)||songs.some(x=>x.id===id),
  async registerCloudFile(item){
   if(assets.has(item.id)||songs.some(x=>x.id===item.id))return;
