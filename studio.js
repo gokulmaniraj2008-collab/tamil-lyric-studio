@@ -134,7 +134,7 @@ async function openLocal(){
 }
 function saveSoon(){clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,260)}
 function storageIssue(){if(!persistError)toast('Storage is unavailable or full. Export before closing.');persistError=true}
-function saveNow(){if(!hasLoaded||!db)return;try{const r=op('project','readwrite').put({state,liked:[...liked]},'last');r.onerror=storageIssue}catch(e){storageIssue()}}
+function saveNow(){if(!hasLoaded)return;try{window.__tlsOnSave&&window.__tlsOnSave(state,[...liked])}catch(e){}if(!db)return;try{const r=op('project','readwrite').put({state,liked:[...liked]},'last');r.onerror=storageIssue}catch(e){storageIssue()}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){saveNow();if(rendering)cancelExport('Export stopped when the page was hidden. Keep the editor open.');else{stop();endListen()}}});
 window.addEventListener('pagehide',saveNow);
 function registerFile(data){
@@ -285,7 +285,7 @@ function paintSource(el,c,now,iw,ih,angle=0){
    ctx.fillStyle='hsla('+hue+',85%,72%,.5)';ctx.beginPath();ctx.ellipse(px,py,r*1.5,r,.7,0,Math.PI*2);ctx.fill()}
   for(const [fx,fy,fr] of [[.12,.18,54],[.9,.16,66],[.86,.86,58],[.1,.88,48]]){ctx.fillStyle='hsla('+hue+',80%,76%,.55)';ctx.beginPath();ctx.arc(w*fx,bandY+bandH*fy,fr*Math.min(w,h)/540,0,Math.PI*2);ctx.fill()}
   ctx.restore();
-  ctx.fillStyle='rgba(255,210,120,.9)';ctx.font='700 '+Math.max(13,w*.026)+'px Inter,system-ui,sans-serif';ctx.textAlign='center';ctx.fillText('GOKUL AI VIDEOS',w/2,h*.955);
+  ctx.fillStyle='rgba(255,210,120,.9)';ctx.font='700 '+Math.max(13,w*.026)+'px Inter,system-ui,sans-serif';ctx.textAlign='center';ctx.fillText('TAMIL AI REELS',w/2,h*.955);
  }else{
  ctx.save();ctx.filter=visualFilter();
  if(state.layout==='band'){ctx.beginPath();ctx.rect(0,h*.26,w,h*.48);ctx.clip()}
@@ -1013,5 +1013,15 @@ async function init(){
  for(const q of [mobile,compact])q.addEventListener('change',()=>{if(rendering)return;closeTools();panels();timeline()});
  if(persistError)toast('Temporary edit. Download your video before leaving.');
 }
+window.TLS={
+ ready:()=>hasLoaded,
+ getState:()=>copy(state),
+ getLiked:()=>[...liked],
+ getSongs:()=>songs.map(s=>({id:s.id,name:s.name,genre:s.genre,licence:s.licence||'',duration:s.duration})),
+ duration:()=>duration(),
+ initial:()=>initial(),
+ snapshot(){try{draw();const c=document.createElement('canvas');c.width=270;c.height=480;c.getContext('2d').drawImage(canvas,0,0,270,480);return c.toDataURL('image/jpeg',.72)}catch(e){return ''}},
+ loadState(s,likedArr){stop();endListen();state=copy(s);ensureV6();if(Array.isArray(likedArr))liked=new Set(likedArr);pos=0;past=[];future=[];selected=state.clips[0]?.id;kind=state.music?'song':'clip';tab='Music';constrain();refresh();saveSoon()},
+ toast};
 init().catch(()=>toast('Could not start. Refresh to try again.'));
 

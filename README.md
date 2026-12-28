@@ -4,6 +4,13 @@ Free Tamil lyric video editor — mobile + desktop responsive.
 Live: https://tamil-lyric-studio.vercel.app
 Repo: https://github.com/gokulmaniraj2008-collab/tamil-lyric-studio
 
+## v7 — Projects home (Edits-style)
+- Dark Projects page first: "Projects ⌄" header, search, cloud status, backup download, peacock avatar
+- 9:16 project cards with real canvas thumbnail, "Now · size" meta; multiple projects in IndexedDB, autosaved from editor
+- Big white + new project; bottom pill nav: Projects / Saved / Templates / Insights (all working views)
+- Tap project opens v6 editor; "‹ Projects" returns; ⋯ rename / duplicate / save / delete
+- Watermark now TAMIL AI REELS
+
 ## v6 — Keyframe Motion
 - Motion tab: background-removed character/object layers (built-in boy, girl, heart, rose, sunflower, peacock feather, Saturn, bus, love letter, tree) + upload transparent PNG
 - Keyframes per object and per lyric text: start → mid → end position X/Y, scale, rotation, opacity; easing (linear/ease/in/out/bounce); presets Slide In/Right, Zoom, Float, Pulse, Rotate, Drift, Rise; start/end sliders to fine-tune
@@ -23,6 +30,7 @@ Built on the user-provided Isai Studio source base, rebranded and Tamil-first:
 
 ## Files
 - `index.html`, `studio.css`, `studio.js` — editor UI/logic
+- `projects.js` — Projects home page
 - `stickers.js` — built-in transparent cutout stickers (embedded)
 - `mp4.js` — MP4 writer/composer, `source.js` — local MP4 indexer
 - No build step, no media folder needed (generated scenes/tracks, inline logo)
