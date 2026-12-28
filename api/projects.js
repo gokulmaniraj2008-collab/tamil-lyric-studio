@@ -25,7 +25,10 @@ module.exports = async (req, res) => {
   try {
     if (req.method === 'GET') {
       const ping = /[?&]ping=1/.test(req.url || '');
-      const path = '/rest/v1/studio_projects?user_id=eq.' + encodeURIComponent(uid)
+      /* Include legacy pre-login rows (user_id null) so first signed-in
+         sync can pull + claim them; RLS select policy must allow null
+         (see v11.1 SQL in cloud.js). Owned rows stay owner-only. */
+      const path = '/rest/v1/studio_projects?or=(user_id.eq.' + encodeURIComponent(uid) + ',user_id.is.null)'
         + (ping ? '&select=id&limit=1' : '&select=*&order=updated_at.desc');
       const r = await supa(cfg, path, { headers }, auth.token);
       const text = await r.text();
