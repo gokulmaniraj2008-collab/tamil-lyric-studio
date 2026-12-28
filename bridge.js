@@ -320,5 +320,5 @@ async function linkImport(){
 }
 linkImport();
 
-window.TLSBridge={importBridge,exportBridge,openDialog,version:'19.1'};
+window.TLSBridge={importBridge,exportBridge,openDialog,version:'19.2'};
 })();

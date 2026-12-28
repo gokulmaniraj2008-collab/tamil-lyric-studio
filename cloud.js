@@ -8,7 +8,7 @@
 const DEFAULT_URL='https://bgklyojukodfovlxityq.supabase.co';
 const KEY_STORE='tls_supabase_anon_key',URL_STORE='tls_supabase_url',MODE_STORE='tls_cloud_mode'; /* legacy manual-mode keys, cleaned on load */
 let directDown=false; /* /api said env not set: stop retrying this session */
-const CLIENT_VERSION='19.1';
+const CLIENT_VERSION='19.2';
 const versionHeaders=()=>({'X-TLS-Client-Version':CLIENT_VERSION});
 const SQL=[
 "-- Tamil Lyric Studio v11 — login + per-user cloud (run once in Supabase SQL Editor)",
@@ -185,8 +185,12 @@ function mergeProjects(local,cloudRows,deletedIds,opts){
   const localIds=new Set([...liveNames.values()].flat());
   const nameDiverged=(cloudNames.get(String(p.name||'').trim().toLowerCase())||[])
    .some(id=>id!==p.id&&!localIds.has(id));
+  /* v19.2: a project confirmed in the cloud AFTER the last completed
+     sync (cloudSyncedAt > lastSyncAt — e.g. a Muse direct project
+     pulled by ?openProject= while this sync was in flight) cannot be
+     proved deleted by this sync's possibly-stale list. Push/keep it. */
   const deletedElsewhere=!nameDiverged&&p.cloud&&p.cloudSyncedAt&&p.updated<=p.cloudSyncedAt
-   &&lastSyncAt&&p.updated<=lastSyncAt;
+   &&lastSyncAt&&p.updated<=lastSyncAt&&p.cloudSyncedAt<=lastSyncAt;
   if(deletedElsewhere){byId.delete(p.id);if(!toDelete.includes(p.id))toDelete.push(p.id)}
   else{
    if(nameDiverged)warnings.push({type:'name-diverged-push',id:p.id,name:p.name});
@@ -215,9 +219,22 @@ function mediaIdsOf(state){
 }
 
 /* ---- REST (direct /api only, login cookie sent same-origin) ---- */
+/* v19.2: every cloud fetch has a timeout. A single hung request (the
+   54-file media-cleanup queue retrying sequentially before the sync
+   list) used to block sync + ?openProject= indefinitely — the Kadal
+   direct project sat in Supabase while the studio showed "Saving…".
+   AbortController where available; timeout = offline-style error. */
+async function fetchT(url,opts,ms){
+ const timeout=ms||20000;
+ if(typeof AbortController==='undefined')return fetch(url,opts);
+ const ctl=new AbortController();
+ const timer=setTimeout(()=>{try{ctl.abort()}catch(e){}},timeout);
+ try{return await fetch(url,{...(opts||{}),signal:ctl.signal})}
+ finally{clearTimeout(timer)}
+}
 async function directReq(kind,opts){
  let res;
- try{res=await fetch(kind,{credentials:'same-origin',...opts,headers:{'Content-Type':'application/json',...versionHeaders(),...(opts&&opts.headers||{})}})}
+ try{res=await fetchT(kind,{credentials:'same-origin',...opts,headers:{'Content-Type':'application/json',...versionHeaders(),...(opts&&opts.headers||{})}})}
  catch(e){throw Object.assign(new Error('Offline or network error'),{code:'offline'})}
  if(res.status===501||res.status===404){directDown=true;
   throw Object.assign(new Error('Direct connection not set up in Vercel yet — add SUPABASE_ANON_KEY env var'),{code:'direct501'})}
@@ -236,10 +253,15 @@ async function list(){
 /* v19.1 direct deep-link pull: fresh row lookup by id, bypassing a
    coalesced/stale sync (a sync started before the Muse project was
    sent, or stuck behind media-cleanup retries, must not make
-   ?openProject=<id> report "not synced"). Returns project or null. */
+   ?openProject=<id> report "not synced"). Returns project or null.
+   v19.2: single-row server lookup (?id=) instead of downloading every
+   project row; an older server ignoring ?id= returns the full list
+   and the find below still works. Callers must try this BEFORE any
+   sync — sync's cleanup queues are exactly what can block. */
 async function fetchProject(id){
- const rows=await list();
- const row=(rows||[]).find(r=>r.id===id&&!isTombstone(r));
+ const res=await directReq('/api/projects?id='+encodeURIComponent(id),{method:'GET'});
+ const rows=await res.json().catch(()=>[]);
+ const row=(Array.isArray(rows)?rows:[rows]).find(r=>r&&r.id===id&&!isTombstone(r));
  if(!row)return null;
  const p=rowToProject(row);p.cloudSyncedAt=Date.now();return p;
 }
@@ -271,23 +293,30 @@ async function removeMedia(mediaRefs){
   if(ref&&ref.path&&(ref.parts>=1||ref.chunked))for(let i=0;i<(ref.parts||1);i++)expanded.push({path:ref.path+'.part'+i});
   else if(ref)expanded.push(ref);
  }
- for(const ref of expanded){
-  if(!ref||!ref.path)continue;
-  try{
-   const res=await fetch('/api/media?path='+encodeURIComponent(ref.path),
-    {method:'DELETE',credentials:'same-origin',headers:versionHeaders()});
-   if(res.ok||res.status===404){deleted++;continue}
-   let serverError='',msg='';
-   try{const j=await res.json();serverError=j.supabaseError||j.error||'';
-    msg=j.message||''}catch(e){}
-   failed.push({path:ref.path,status:res.status,code:'http'+res.status,
-    serverError,error:'Media delete failed ('+res.status
-     +(serverError?': '+serverError:'')+')'+(msg?' — '+msg:'')});
-  }catch(e){
-   failed.push({path:ref.path,status:0,code:'offline',serverError:'',
-    error:'Media delete failed (network)'});
+ /* v19.2: bounded parallelism (6) + per-request timeout — deleting
+    54 queued files one-by-one was the sync-blocking stall. */
+ const todo=expanded.filter(r=>r&&r.path);
+ let next=0;
+ async function worker(){
+  while(next<todo.length){
+   const ref=todo[next++];
+   try{
+    const res=await fetchT('/api/media?path='+encodeURIComponent(ref.path),
+     {method:'DELETE',credentials:'same-origin',headers:versionHeaders()},15000);
+    if(res.ok||res.status===404){deleted++;continue}
+    let serverError='',msg='';
+    try{const j=await res.json();serverError=j.supabaseError||j.error||'';
+     msg=j.message||''}catch(e){}
+    failed.push({path:ref.path,status:res.status,code:'http'+res.status,
+     serverError,error:'Media delete failed ('+res.status
+      +(serverError?': '+serverError:'')+')'+(msg?' — '+msg:'')});
+   }catch(e){
+    failed.push({path:ref.path,status:0,code:'offline',serverError:'',
+     error:'Media delete failed (network)'});
+   }
   }
  }
+ await Promise.all(Array.from({length:Math.min(6,todo.length)},worker));
  return {deleted,failed};
 }
 async function deleteRow(id){
@@ -385,8 +414,8 @@ async function uploadMedia(p){
   const uid=global.TLSAuth&&TLSAuth.user&&TLSAuth.user.id;if(!uid)break;
   const path=uid+'/'+p.id+'/'+id+'-'+safeName(item.file.name||item.name);
   try{
-   const res=await fetch('/api/media?path='+encodeURIComponent(path),
-      {method:'POST',credentials:'same-origin',headers:{'Content-Type':item.file.type||'application/octet-stream',...versionHeaders()},body:item.file});
+   const res=await fetchT('/api/media?path='+encodeURIComponent(path),
+      {method:'POST',credentials:'same-origin',headers:{'Content-Type':item.file.type||'application/octet-stream',...versionHeaders()},body:item.file},60000);
    if(res.ok)refs.push({id,name:item.name,type:item.type,duration:item.duration||0,
     thumb:item.thumb||'',path,fileName:item.file.name||item.name,mime:item.file.type||''});
   }catch(e){/* offline / no bucket: project JSON still syncs */}
@@ -402,45 +431,61 @@ async function uploadMedia(p){
    with a .part0 fallback if the plain object is absent (and the
    reverse for parts=1) so either storage layout heals. */
 async function fetchMediaBlob(path){
- const r=await fetch('/api/media?path='+encodeURIComponent(path),
-  {credentials:'same-origin',headers:versionHeaders()});
+ const r=await fetchT('/api/media?path='+encodeURIComponent(path),
+  {credentials:'same-origin',headers:versionHeaders()},60000);
  if(!r.ok)throw Object.assign(Error('media HTTP '+r.status),{status:r.status});
  return r.blob();
 }
 async function downloadMedia(p,register){
  let restored=0;
- for(const ref of p.mediaRefs||[]){
-  if(!ref||!ref.id||!ref.path)continue;
-  if(global.TLS&&TLS.hasMedia&&TLS.hasMedia(ref.id))continue;
-  try{
-   if(!configured())break;
-   let blob;
-   const parts=(ref.parts>=1||ref.chunked)?(ref.parts||1):0;
-   if(parts>=1){
-    try{
-     const chunks=[];
-     for(let i=0;i<parts;i++)chunks.push(await fetchMediaBlob(ref.path+'.part'+i));
-     blob=new Blob(chunks,{type:ref.mime||'application/octet-stream'});
-    }catch(e){
-     if(parts!==1||e.status!==404)throw e;
-     blob=await fetchMediaBlob(ref.path); /* plain-object layout fallback */
+ if(!configured())return 0;
+ const want=(p.mediaRefs||[]).filter(ref=>ref&&ref.id&&ref.path
+  &&!(global.TLS&&TLS.hasMedia&&TLS.hasMedia(ref.id)));
+ /* v19.2: fetch blobs with bounded parallelism (4) so opening a
+    direct project is not 8 sequential downloads; registration stays
+    sequential in ref order (IndexedDB writes never race). */
+ const fetched=new Map();let next=0;
+ async function worker(){
+  while(next<want.length){
+   const ref=want[next++];
+   try{
+    let blob;
+    const parts=(ref.parts>=1||ref.chunked)?(ref.parts||1):0;
+    if(parts>=1){
+     try{
+      const chunks=[];
+      for(let i=0;i<parts;i++)chunks.push(await fetchMediaBlob(ref.path+'.part'+i));
+      blob=new Blob(chunks,{type:ref.mime||'application/octet-stream'});
+     }catch(e){
+      if(parts!==1||e.status!==404)throw e;
+      blob=await fetchMediaBlob(ref.path); /* plain-object layout fallback */
+     }
+    }else{
+     try{blob=await fetchMediaBlob(ref.path)}
+     catch(e){
+      if(e.status!==404)throw e;
+      blob=await fetchMediaBlob(ref.path+'.part0'); /* chunked layout fallback */
+     }
     }
-   }else{
-    try{blob=await fetchMediaBlob(ref.path)}
-    catch(e){
-     if(e.status!==404)throw e;
-     blob=await fetchMediaBlob(ref.path+'.part0'); /* chunked layout fallback */
-    }
+    /* Never register a truncated/corrupt reassembly as the media. */
+    if(ref.bytes&&blob.size!==ref.bytes)
+     throw Error('media size mismatch '+blob.size+' != '+ref.bytes);
+    if(!blob.size)throw Error('media empty');
+    fetched.set(ref.id,blob);
+   }catch(e){
+    if(global.console)console.warn('TLSCloud media restore failed',ref.id,e&&e.message);
    }
-   /* Never register a truncated/corrupt reassembly as the media. */
-   if(ref.bytes&&blob.size!==ref.bytes)
-    throw Error('media size mismatch '+blob.size+' != '+ref.bytes);
-   if(!blob.size)throw Error('media empty');
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(4,want.length)},worker));
+ for(const ref of want){
+  const blob=fetched.get(ref.id);if(!blob)continue;
+  try{
    const file=new File([blob],ref.fileName||ref.name||ref.id,{type:ref.mime||blob.type});
    const item={id:ref.id,type:ref.type,file,name:ref.name,duration:ref.duration,thumb:ref.thumb||''};
    if(register)await register(item);restored++;
   }catch(e){
-   if(global.console)console.warn('TLSCloud media restore failed',ref.id,e&&e.message);
+   if(global.console)console.warn('TLSCloud media register failed',ref.id,e&&e.message);
   }
  }
  return restored;

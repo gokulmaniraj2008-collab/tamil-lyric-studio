@@ -373,6 +373,52 @@ function stashTrash(p){
   localStorage.setItem('tls_trash',JSON.stringify(t.slice(0,5)));
  }catch(e){}
 }
+/* v19.2 media-cleanup retries run in the BACKGROUND, capped, after
+   the sync pull — never before it. Live failure: 54 queued media
+   deletes ran sequentially at the START of every sync, so the cloud
+   list (and the new Kadal direct project) never arrived and the pill
+   sat on "Saving…". Storage maintenance must not block projects
+   appearing. Budget per run: ~12 files / ~8s; the rest stays queued
+   for the next sync. One runner at a time; re-reads the queue so
+   entries queued during the run are picked up while budget remains,
+   but stops when a pass makes no progress (permanent 403s). */
+let mediaCleanupRunning=false;
+async function runMediaCleanup(){
+ if(mediaCleanupRunning||!window.TLSCloud||!TLSCloud.configured())return;
+ mediaCleanupRunning=true;
+ const deadline=Date.now()+8000;let budget=12,changed=false;
+ try{
+  while(budget>0&&Date.now()<deadline){
+   const mq=mediaQueue();if(!mq.length)break;
+   const still=[];let progressed=false;
+   for(const e of mq){
+    const files=e.media||[];
+    if(budget<=0||Date.now()>=deadline){still.push(e);continue}
+    const take=files.slice(0,budget),rest=files.slice(budget);
+    budget-=take.length;
+    const res=await TLSCloud.removeMedia(take);
+    if(res.deleted)progressed=true;
+    const left=[...res.failed.map(f=>({path:f.path})),...rest];
+    if(left.length)still.push({id:e.id,name:e.name||'',media:left,
+     error:(res.failed[0]&&res.failed[0].error)||e.error||'',
+     code:(res.failed[0]&&res.failed[0].code)||e.code||'',
+     serverError:(res.failed[0]&&res.failed[0].serverError)||e.serverError||'',
+     at:Date.now()});
+    else progressed=true;
+   }
+   /* Entries queued while this pass ran must not be clobbered. */
+   const now=mediaQueue();
+   const known=new Set(mq.map(e=>e.id));
+   setMediaQueue([...still,...now.filter(e=>!known.has(e.id))]);
+   changed=true;
+   if(!progressed)break;
+  }
+ }catch(e){/* best-effort storage maintenance only */}
+ finally{
+  mediaCleanupRunning=false;
+  if(changed){setCloudStatus(cloudStatus);if(!home.hidden)render()}
+ }
+}
 function syncCloud(manual){
  if(!window.TLSCloud||!TLSCloud.configured())return Promise.resolve();
  if(!navigator.onLine){setCloudStatus('offline');if(manual)TLS.toast('Offline — will sync when online');return Promise.resolve()}
@@ -386,8 +432,13 @@ async function syncCloudInner(manual){
  try{
   if(!db)await loadLocal(); /* fresh-device login: db may not be open yet */
   /* Offline deletes first; keep entries that still fail queued for the
-     next sync instead of dropping them (delete must reach the cloud). */
-  const queue=deleteQueue(),stillQueued=[],deleteFailures=[];
+     next sync instead of dropping them (delete must reach the cloud).
+     v19.2 cap: at most 5 queued deletes per sync (each is DELETE +
+     verify-list + media) so a long queue cannot stall the pull;
+     dead ids stay filtered by the merge either way, and the rest
+     drain on following syncs. */
+  const queueAll=deleteQueue(),queue=queueAll.slice(0,5),
+   stillQueued=queueAll.slice(5),deleteFailures=[];
   for(const e of queue){
    const id=typeof e==='string'?e:e.id,media=typeof e==='string'?[]:(e.media||[]),
     nm=typeof e==='string'?'':(e.name||'');
@@ -399,19 +450,9 @@ async function syncCloudInner(manual){
     recordDelete(id,nm,false,{deleted:err.deleted,remaining:err.remaining,error:err.message})}
   }
   setDeleteQueue(stillQueued);
-  /* Media-cleanup retries (v11.7): rows are already gone; best-effort
-     object deletes that keep failing stay queued + visible, and never
-     fail the sync or block anything else. */
-  {
-   const mq=mediaQueue(),mqStill=[];
-   for(const e of mq){
-    const res=await TLSCloud.removeMedia(e.media||[]);
-    if(res.failed.length)mqStill.push({id:e.id,name:e.name||'',
-     media:res.failed.map(f=>({path:f.path})),error:res.failed[0].error,
-     code:res.failed[0].code,serverError:res.failed[0].serverError,at:Date.now()});
-   }
-   setMediaQueue(mqStill);
-  }
+  /* v19.2: media-cleanup retries NO LONGER run here. They ran before
+     the cloud list and blocked new projects (Kadal) from appearing.
+     runMediaCleanup() is fired in the background after the pull. */
   const syncAt=Date.now();
   const rows=await TLSCloud.list();
   /* Empty-list guard: an auto sync that suddenly sees ZERO cloud rows
@@ -429,14 +470,17 @@ async function syncCloudInner(manual){
   cloudCount=cc;try{localStorage.setItem('tls_cloud_count',String(cc))}catch(e){}
   /* Storage maintenance: hard-delete leftover v11.2 tombstone rows and
      rows for ids deleted on this device (media first, then database
-     row) so nothing lingers in Supabase. Failure = queue + retry. */
-  for(const c of cleanup||[]){
+     row) so nothing lingers in Supabase. Failure = queue + retry.
+     v19.2 cap 5 per sync; the rest queue for the next sync instead
+     of stalling this pull (rows are already excluded from cards). */
+  for(const c of (cleanup||[]).slice(0,5)){
    try{const r=await TLSCloud.removeVerified(c.id,c.media,{expectRow:true});
     mediaResultInfo(c.id,'',r)}
    catch(err){queueCloudDelete(c.id,c.media);
     deleteFailures.push({id:c.id,name:'',error:err.message||'delete failed'});
     recordDelete(c.id,'',false,{deleted:err.deleted,remaining:err.remaining,error:err.message})}
   }
+  for(const c of (cleanup||[]).slice(5))queueCloudDelete(c.id,c.media);
   try{localStorage.setItem('tls_cloud_count',String(cloudCount))}catch(e){}
   /* Deleted on another device (row gone from database + watermark):
      drop local copy + its local media here too, never re-push. */
@@ -452,8 +496,15 @@ async function syncCloudInner(manual){
   }
   /* A delete clicked while this sync was queued/running marked its id
      dead and filtered the array; never let the stale merge resurrect
-     it in memory, IndexedDB, or the cloud. */
-  projects=merged.filter(p=>!deletedIds.has(p.id));
+     it in memory, IndexedDB, or the cloud.
+     v19.2 converse: a project pulled/created WHILE this sync ran
+     (e.g. ?openProject= deep-link fetchProject, cloudSyncedAt or
+     updated after syncAt) is not in this merge snapshot — preserve
+     it instead of overwriting the array without it. */
+  const mergedIds=new Set(merged.map(p=>p.id));
+  const extras=projects.filter(p=>!mergedIds.has(p.id)&&!deletedIds.has(p.id)
+   &&((p.cloudSyncedAt||0)>syncAt||(p.updated||0)>syncAt));
+  projects=[...merged,...extras].filter(p=>!deletedIds.has(p.id));
   for(const p of projects)await put(p);
   for(const p of toPush){
    if(deletedIds.has(p.id))continue;
@@ -533,7 +584,10 @@ async function syncCloudInner(manual){
  }catch(e){
   setCloudStatus(e.code==='offline'?'offline':'error');
   if(manual)TLS.toast(e.message||'Cloud sync failed');
- }finally{syncing=false}
+ }finally{syncing=false;
+  /* Storage maintenance after the pull, background + capped (v19.2).
+     Not awaited: sync/open must never wait behind cleanup again. */
+  runMediaCleanup().catch(()=>{})}
 }
 /* Remove this project's imported files from the editor's local file
    store — only ids no remaining project still references. */
@@ -613,13 +667,18 @@ async function openProject(p){
  if(missing.length)setTimeout(()=>TLS.toast('⚠ '+missing.length+' media file(s) could not restore from cloud — tap Sync now, then reopen'),600);
 }
 window.__tlsCreateFrom=state=>createFrom(state);
-/* v19 Muse direct API: ?openProject=<id> syncs cloud then opens it.
-   v19.1: a plain syncCloud() was not enough — sync coalesces onto a
-   sync already in flight (started before Muse sent the project, or
-   queued behind slow media-cleanup retries), and that sync's list
-   can miss the new row, so the deep link landed on Projects and
-   never opened the editor. Now: local -> sync -> FRESH direct row
-   pull by id (TLSCloud.fetchProject) merged + persisted, then open.
+/* v19 Muse direct API: ?openProject=<id> opens the Muse project.
+   v19.2 order (Kadal fix): local -> FRESH direct row pull by id
+   FIRST (TLSCloud.fetchProject, single-row ?id= lookup) -> full
+   sync only as fallback. v19.1 still awaited syncCloud() before
+   fetchProject, and sync coalesces onto an in-flight sync whose
+   media-cleanup queue (54 files) ran before its cloud list — so
+   the deep link waited behind cleanup and the project "never
+   appeared" even though its row was in Supabase. The direct pull
+   also persists WITHOUT the FIFO enqueue (a stuck sync op in that
+   queue must not block it); sync's extras-preservation + the
+   cloudSyncedAt>lastSyncAt merge guard keep the pulled project
+   safe from a concurrent stale merge.
    An explicit deep link also un-marks a locally-deleted id (Muse
    project ids are fresh UUIDs; the link is the user's intent). */
 window.__tlsOpenProjectById=async id=>{
@@ -630,20 +689,24 @@ window.__tlsOpenProjectById=async id=>{
  }
  try{await Promise.race([localReady,new Promise(r=>setTimeout(r,5000))])}catch(e){}
  let p=projects.find(x=>x.id===id);
- if(!p){await syncCloud(true);p=projects.find(x=>x.id===id)}
- if(!p&&window.TLSCloud&&TLSCloud.configured()&&TLSCloud.fetchProject){
+ const directPull=async()=>{
+  if(!window.TLSCloud||!TLSCloud.configured()||!TLSCloud.fetchProject)return null;
   try{
    const fresh=await TLSCloud.fetchProject(id);
-   if(fresh){
-    await enqueue(async()=>{
-     const cur=projects.find(x=>x.id===id);
-     if(!cur){projects.push(fresh);await put(fresh)}
-     else if((fresh.updated||0)>=(cur.updated||0)){Object.assign(cur,fresh);await put(cur)}
-    });
-    p=projects.find(x=>x.id===id);
-   }
-  }catch(e){if(window.console)console.warn('openProject direct pull failed',e&&e.message)}
- }
+   if(!fresh)return null;
+   const cur=projects.find(x=>x.id===id);
+   if(!cur){projects.push(fresh);await put(fresh)}
+   else if((fresh.updated||0)>=(cur.updated||0)){Object.assign(cur,fresh);await put(cur)}
+   if(!home.hidden)render(); /* card appears even before editor loads */
+   return projects.find(x=>x.id===id)||null;
+  }catch(e){
+   if(window.console)console.warn('openProject direct pull failed',e&&e.message);
+   return null;
+  }
+ };
+ if(!p)p=await directPull();
+ if(!p){await syncCloud(true);p=projects.find(x=>x.id===id)}
+ if(!p)p=await directPull();
  if(!p)return false;
  await openProject(p);return true;
 };
