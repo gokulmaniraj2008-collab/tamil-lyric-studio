@@ -1,25 +1,11 @@
 'use strict';
 /* Vercel direct connection — server-side proxy to Supabase studio_projects.
-   Env (Vercel Project > Settings > Environment Variables):
-     SUPABASE_URL, SUPABASE_ANON_KEY
-   The key stays on the server and is never returned to the client. */
-const DEFAULT_URL = 'https://bgklyojukodfovlxityq.supabase.co';
+   Login required: projects are scoped to the signed-in user (user_id).
+   The user's own access token is forwarded to Supabase so Row Level
+   Security (auth.uid() = user_id) also applies. Key/tokens server-side only.
+   SQL migration: see README v11 / cloud settings sheet. */
+const { config, send, readBody, supa, getUser } = require('./_lib');
 const MAX_BODY = 4 * 1024 * 1024;
-
-function send(res, status, obj) {
-  res.statusCode = status;
-  res.setHeader('Content-Type', 'application/json');
-  res.setHeader('Cache-Control', 'no-store');
-  res.end(JSON.stringify(obj));
-}
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    const chunks = []; let size = 0;
-    req.on('data', c => { size += c.length; if (size > MAX_BODY) { reject(Object.assign(new Error('Project too large'), { status: 413 })); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
-  });
-}
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 function validRow(r) {
   return isObj(r) && typeof r.id === 'string' && r.id.length > 0 && r.id.length <= 200
@@ -30,38 +16,50 @@ function validRow(r) {
 }
 
 module.exports = async (req, res) => {
-  const key = (process.env.SUPABASE_ANON_KEY || '').trim();
-  const base = (process.env.SUPABASE_URL || DEFAULT_URL).replace(/\/+$/, '');
-  if (!key) return send(res, 501, { error: 'direct_not_configured', message: 'Set SUPABASE_ANON_KEY in Vercel Environment Variables' });
-  const headers = { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
+  const cfg = config();
+  if (!cfg.key) return send(res, 501, { error: 'direct_not_configured', message: 'Set SUPABASE_ANON_KEY in Vercel Environment Variables' });
+  const auth = await getUser(req, res, cfg);
+  if (!auth) return send(res, 401, { error: 'not_logged_in', message: 'Sign in to use cloud save' });
+  const uid = auth.user.id;
+  const headers = { 'Content-Type': 'application/json' };
   try {
     if (req.method === 'GET') {
       const ping = /[?&]ping=1/.test(req.url || '');
-      const path = ping ? '/rest/v1/studio_projects?select=id&limit=1'
-                        : '/rest/v1/studio_projects?select=*&order=updated_at.desc';
-      const r = await fetch(base + path, { headers });
+      const path = '/rest/v1/studio_projects?user_id=eq.' + encodeURIComponent(uid)
+        + (ping ? '&select=id&limit=1' : '&select=*&order=updated_at.desc');
+      const r = await supa(cfg, path, { headers }, auth.token);
       const text = await r.text();
       if (!r.ok) return send(res, r.status, { error: 'supabase', message: 'Cloud read failed (' + r.status + ')' });
-      return send(res, 200, ping ? { ok: true, direct: true } : JSON.parse(text || '[]'));
+      return send(res, 200, ping ? { ok: true, direct: true, user: auth.user } : JSON.parse(text || '[]'));
     }
     if (req.method === 'POST') {
-      let row; try { row = JSON.parse(await readBody(req)); } catch (e) {
+      let row; try { row = JSON.parse(await readBody(req, MAX_BODY)); } catch (e) {
         return send(res, e.status || 400, { error: 'bad_body', message: e.message || 'Invalid JSON' }); }
       if (!validRow(row)) return send(res, 400, { error: 'bad_row', message: 'Invalid project' });
-      const clean = { id: row.id, name: row.name, state: row.state, liked: row.liked || [],
+      /* Never overwrite another user's project with the same id.
+         Legacy rows with user_id null are claimed by the first saver. */
+      const chk = await supa(cfg, '/rest/v1/studio_projects?id=eq.' + encodeURIComponent(row.id)
+        + '&select=user_id', { headers }, auth.token);
+      if (chk.ok) {
+        const found = await chk.json().catch(() => []);
+        if (found.length && found[0].user_id && found[0].user_id !== uid)
+          return send(res, 403, { error: 'not_owner', message: 'This project belongs to another account' });
+      }
+      const clean = { id: row.id, user_id: uid, name: row.name, state: row.state, liked: row.liked || [],
         saved: !!row.saved, thumb: row.thumb || null, media: row.media || [],
         updated_at: row.updated_at || new Date().toISOString() };
-      const r = await fetch(base + '/rest/v1/studio_projects', { method: 'POST',
+      const r = await supa(cfg, '/rest/v1/studio_projects', { method: 'POST',
         headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=minimal' },
-        body: JSON.stringify(clean) });
+        body: JSON.stringify(clean) }, auth.token);
       if (!r.ok) return send(res, r.status, { error: 'supabase', message: 'Cloud save failed (' + r.status + ')' });
       return send(res, 200, { ok: true });
     }
     if (req.method === 'DELETE') {
       const id = new URL(req.url, 'http://x').searchParams.get('id') || '';
       if (!id || id.length > 200) return send(res, 400, { error: 'bad_id', message: 'Missing project id' });
-      const r = await fetch(base + '/rest/v1/studio_projects?id=eq.' + encodeURIComponent(id),
-        { method: 'DELETE', headers: { ...headers, Prefer: 'return=minimal' } });
+      const r = await supa(cfg, '/rest/v1/studio_projects?id=eq.' + encodeURIComponent(id)
+        + '&user_id=eq.' + encodeURIComponent(uid),
+        { method: 'DELETE', headers: { ...headers, Prefer: 'return=minimal' } }, auth.token);
       if (!r.ok) return send(res, r.status, { error: 'supabase', message: 'Cloud delete failed (' + r.status + ')' });
       return send(res, 200, { ok: true });
     }
