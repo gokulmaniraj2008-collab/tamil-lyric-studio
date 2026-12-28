@@ -613,6 +613,13 @@ async function openProject(p){
  if(missing.length)setTimeout(()=>TLS.toast('Some media is on your other device — re-import it here, or set up the studio-media bucket'),600);
 }
 window.__tlsCreateFrom=state=>createFrom(state);
+/* v19 Muse direct API: ?openProject=<id> syncs cloud then opens it. */
+window.__tlsOpenProjectById=async id=>{
+ await syncCloud(true);
+ const p=projects.find(x=>x.id===id);
+ if(!p)return false;
+ await openProject(p);return true;
+};
 async function createFrom(state){
  /* Fresh project = unique id + deep-copied empty state + blank thumb.
     No delayed snapshot persist: that captured the previous project's

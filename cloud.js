@@ -8,7 +8,7 @@
 const DEFAULT_URL='https://bgklyojukodfovlxityq.supabase.co';
 const KEY_STORE='tls_supabase_anon_key',URL_STORE='tls_supabase_url',MODE_STORE='tls_cloud_mode'; /* legacy manual-mode keys, cleaned on load */
 let directDown=false; /* /api said env not set: stop retrying this session */
-const CLIENT_VERSION='18.0';
+const CLIENT_VERSION='19.0';
 const versionHeaders=()=>({'X-TLS-Client-Version':CLIENT_VERSION});
 const SQL=[
 "-- Tamil Lyric Studio v11 — login + per-user cloud (run once in Supabase SQL Editor)",
@@ -250,7 +250,14 @@ async function push(p){
    stale local copy via the cloudSyncedAt/lastSyncAt watermark. */
 async function removeMedia(mediaRefs){
  const failed=[];let deleted=0;
+ /* v19 Muse direct API media is chunked (<path>.part0..N): expand
+    refs so project delete removes every chunk object too. */
+ const expanded=[];
  for(const ref of mediaRefs||[]){
+  if(ref&&ref.path&&ref.parts>1)for(let i=0;i<ref.parts;i++)expanded.push({path:ref.path+'.part'+i});
+  else if(ref)expanded.push(ref);
+ }
+ for(const ref of expanded){
   if(!ref||!ref.path)continue;
   try{
    const res=await fetch('/api/media?path='+encodeURIComponent(ref.path),
@@ -379,9 +386,21 @@ async function downloadMedia(p,register){
   if(global.TLS&&TLS.hasMedia&&TLS.hasMedia(ref.id))continue;
   try{
    if(!configured())break;
-   const res=await fetch('/api/media?path='+encodeURIComponent(ref.path),{credentials:'same-origin'});
-   if(!res.ok)continue;
-   const blob=await res.blob();
+   /* v19 chunked Muse media: fetch parts in order, reassemble. */
+   let blob;
+   if(ref.parts>1){
+    const chunks=[];
+    for(let i=0;i<ref.parts;i++){
+     const r=await fetch('/api/media?path='+encodeURIComponent(ref.path+'.part'+i),{credentials:'same-origin'});
+     if(!r.ok)throw Error('part '+i+' HTTP '+r.status);
+     chunks.push(await r.blob());
+    }
+    blob=new Blob(chunks,{type:ref.mime||'application/octet-stream'});
+   }else{
+    const res=await fetch('/api/media?path='+encodeURIComponent(ref.path),{credentials:'same-origin'});
+    if(!res.ok)continue;
+    blob=await res.blob();
+   }
    const file=new File([blob],ref.fileName||ref.name||ref.id,{type:ref.mime||blob.type});
    const item={id:ref.id,type:ref.type,file,name:ref.name,duration:ref.duration,thumb:ref.thumb||''};
    if(register)await register(item);restored++;

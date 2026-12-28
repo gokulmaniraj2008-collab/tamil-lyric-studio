@@ -1,5 +1,8 @@
 'use strict';
-/* v18 Muse ⇄ Studio DIRECT bridge. Muse pushes a pack to the repo
+/* v19 Muse ⇄ Studio DIRECT website API (api/muse.js + Supabase,
+   no GitHub pack): Muse sends media chunks + project row to the
+   website, studio syncs + opens it (?openProject=<id>). Fallbacks:
+   v18 Muse pushes a pack to the repo
    (bridge-inbox/<packId>/bridge.json + media, media as .b64 text so the
    GitHub connector can push it) and sends ONE link:
    ?bridgeInbox=<packId> -> after login the studio auto-imports the pack
@@ -208,7 +211,7 @@ function openDialog(){
   root=document.createElement('div');root.id='bridgeRoot';
   root.innerHTML=`<div class="bridgeScrim"></div><div class="bridgeSheet" role="dialog" aria-modal="true" aria-label="Muse bridge">
    <div class="bridgeGrab"></div><h2>⇄ Muse Bridge</h2>
-   <p class="bridgeNote">DIRECT: Muse link tap panna login apram pack automatic import aagum — file select vendaam. Manual FULL pack fallback keela irukku.</p>
+   <p class="bridgeNote">DIRECT API: Muse website-ku direct project anuppum — sync aana Projects-la varum, file select vendaam. Manual FULL pack fallback keela irukku.</p>
    <label class="bridgeBtn primary">📥 Import FULL pack (JSON + song + clips)<input type="file" id="bridgeFile" accept=".json,application/json,video/*,audio/*,image/*" multiple hidden></label>
    <textarea id="bridgePaste" rows="5" placeholder='Paste bridge JSON here… {"schema":"tls-bridge/1","name":"…","song":{"url":"…"},"clips":[…],"lyrics":[…]}'></textarea>
    <button class="bridgeBtn" id="bridgePasteBtn">Paste JSON-la project create pannu</button>
@@ -265,6 +268,23 @@ async function linkImport(){
  if(linkDone)return;
  const q=new URLSearchParams(location.search);
  const inbox=q.get('bridgeInbox'),url=q.get('bridgeUrl'),packed=q.get('bridge');
+ const openId=q.get('openProject');
+ if(openId&&/^[A-Za-z0-9_-]{4,80}$/.test(openId)){
+  for(let i=0;i<120;i++){
+   if(window.TLS&&TLS.ready()&&window.__tlsOpenProjectById&&(!window.TLSAuth||TLSAuth.user))break;
+   await new Promise(r=>setTimeout(r,1000));
+  }
+  if(window.TLSAuth&&!TLSAuth.user){toast('Login pannunga bro — Muse project apram automatic open aagum');return}
+  linkDone=true;history.replaceState(null,'',location.pathname);
+  try{
+   toast('Muse direct project open pannuren 🎬');
+   let ok=false;
+   for(let i=0;i<6&&!ok;i++){ok=await window.__tlsOpenProjectById(openId);
+    if(!ok)await new Promise(r=>setTimeout(r,3000));}
+   toast(ok?'Muse project ready 🎬':'⚠ Project innum sync aagala — Projects-la check pannunga');
+  }catch(e){toast('⚠ Muse project open failed: '+e.message)}
+  return;
+ }
  if(!inbox&&!url&&!packed){linkDone=true;return}
  if(inbox&&!/^[A-Za-z0-9_-]{8,64}$/.test(inbox)){linkDone=true;toast('⚠ Bridge link invalid');return}
  /* wait for login + editor + projects (login required, no guest bypass) */
@@ -294,5 +314,5 @@ async function linkImport(){
 }
 linkImport();
 
-window.TLSBridge={importBridge,exportBridge,openDialog,version:'18.0'};
+window.TLSBridge={importBridge,exportBridge,openDialog,version:'19.0'};
 })();
