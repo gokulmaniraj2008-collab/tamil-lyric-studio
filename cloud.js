@@ -118,7 +118,13 @@ function mergeProjects(local,cloudRows,deletedIds,opts){
  }
  for(const p of [...byId.values()]){
   if(cloudIds.has(p.id)||toPush.includes(p))continue;
-  const deletedElsewhere=p.cloudSyncedAt&&p.updated<=p.cloudSyncedAt
+  /* Never watermark-delete a project that was edited since its last
+     confirmed sync (updated > cloudSyncedAt), was never confirmed in
+     the cloud (no cloudSyncedAt / not cloud-flagged), or is newer than
+     this device's last successful sync — those push instead. Only a
+     confirmed, unedited, pre-watermark copy missing from the cloud
+     list counts as deleted on another device. */
+  const deletedElsewhere=p.cloud&&p.cloudSyncedAt&&p.updated<=p.cloudSyncedAt
    &&lastSyncAt&&p.updated<=lastSyncAt;
   if(deletedElsewhere){byId.delete(p.id);if(!toDelete.includes(p.id))toDelete.push(p.id)}
   else toPush.push(p);
@@ -166,7 +172,43 @@ async function remove(id,mediaRefs){
    {method:'DELETE',credentials:'same-origin'});
   if(!res.ok&&res.status!==404)throw Object.assign(new Error('Media delete failed'),{code:'http'+res.status});
  }
- return directReq('/api/projects?id='+encodeURIComponent(id),{method:'DELETE'});
+ const res=await directReq('/api/projects?id='+encodeURIComponent(id),{method:'DELETE'});
+ const body=await res.json().catch(()=>({}));
+ return {ok:true,deleted:typeof body.deleted==='number'?body.deleted:null};
+}
+/* Delete + verify (v11.4 race fix): a DELETE that reports 0 rows is
+   NOT success until a re-list confirms the row is really gone — it
+   may have been re-pushed by a concurrent sync/autosave after the
+   delete landed, or the row may belong to a scope the delete missed.
+   If the row is still listed, retry the delete once and re-list;
+   still present => throw so the caller queues it and does NOT toast
+   "deleted". Returns {deleted, verified:true} only when confirmed. */
+async function removeVerified(id,mediaRefs){
+ let r=await remove(id,mediaRefs);
+ if(r.deleted>0)return {...r,verified:true};
+ let rows=await list();
+ if(!rows.some(row=>row.id===id))return {deleted:0,verified:true,alreadyGone:true};
+ r=await remove(id,mediaRefs);
+ rows=await list();
+ if(!rows.some(row=>row.id===id))return {...r,verified:true,retried:true};
+ throw Object.assign(new Error('Cloud delete not confirmed — project still in database'),
+  {code:'delete_unverified'});
+}
+/* FIFO mutex queue (v11.4): sync, delete, cloud push and autosave
+   persist must never interleave. The live failure was a sync whose
+   list/merge/toPush straddled a delete: it re-put the deleted project
+   into IndexedDB and re-pushed its row after the DELETE landed, so
+   the project came back. Serializing every mutating op through one
+   queue makes delete-vs-sync order deterministic: whichever op is
+   queued last wins, and delete marks the id dead before queueing so
+   no later push can resurrect it. */
+function createQueue(){
+ let chain=Promise.resolve();
+ return function enqueue(fn){
+  const run=chain.then(fn,fn);
+  chain=run.then(()=>{},()=>{});
+  return run;
+ };
 }
 
 /* ---- media in Storage bucket `studio-media` (optional, graceful) ---- */
@@ -229,7 +271,7 @@ function missingMedia(p){
 
 const api={DEFAULT_URL,SQL,loggedIn,isDirect,configured,
  projectToRow,rowToProject,mergeProjects,mediaIdsOf,isTombstone,test,list,push,remove,
- uploadMedia,downloadMedia,missingMedia};
+ removeVerified,createQueue,uploadMedia,downloadMedia,missingMedia};
 global.TLSCloud=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

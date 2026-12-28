@@ -27,12 +27,58 @@ function queueCloudDelete(id,media){
  q.push({id,media:media||[],at:Date.now()});setDeleteQueue(q);
 }
 let view='projects',query='',searchOpen=false,projects=[],currentId=localStorage.getItem('tls_current_id')||'',lastThumb=0,db=null,loaded=false;
-let cloudStatus='local',authMode='signin',authBusy=false,authError='';const cloudTimers={};let syncing=false;
+let cloudStatus='local',authMode='signin',authBusy=false,authError='';const cloudTimers={};let syncing=false,syncPromise=null;
 let cloudCount=parseInt(localStorage.getItem('tls_cloud_count')||'',10);
 if(!Number.isFinite(cloudCount))cloudCount=null;
 const lastSyncAt=()=>parseInt(localStorage.getItem('tls_last_sync_at')||'0',10)||0;
-function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('tamil_lyric_studio_projects',1);r.onupgradeneeded=()=>r.result.createObjectStore('projects',{keyPath:'id'});r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>rej(r.error)})}
-const tx=(mode,fn)=>new Promise((res,rej)=>{const t=db.transaction('projects',mode),s=t.objectStore('projects');const r=fn(s);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+/* v11.4 race fix: ONE FIFO queue serializes sync / delete / cloud push /
+   autosave persist / create / duplicate / rename / save-toggle. Live
+   failure 2026-12-28: a sync straddling a delete re-put the deleted
+   project into IndexedDB and re-pushed its cloud row after the DELETE
+   landed (project came back), while the watermark merge dropped
+   another project missing from that sync's list. With the queue,
+   ops run in click order and delete (which marks the id dead first)
+   always has the final word. */
+const enqueue=(window.TLSCloud&&TLSCloud.createQueue)?TLSCloud.createQueue()
+ :(fn=>fn());
+/* IndexedDB handle can go stale ("database connection is closing")
+   when another tab upgrades/closes it or the browser discards it.
+   v11.3 kept the dead handle forever (loadLocal only opened when
+   !db), so every later sync failed with that raw error. Now: shared
+   open promise, onclose/onversionchange drop the handle, and tx()
+   reopens + retries once on a closing/invalid-state error. */
+let dbOpening=null;
+function openDB(){
+ if(db)return Promise.resolve(db);
+ if(dbOpening)return dbOpening;
+ dbOpening=new Promise((res,rej)=>{
+  const r=indexedDB.open('tamil_lyric_studio_projects',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('projects',{keyPath:'id'});
+  r.onsuccess=()=>{db=r.result;dbOpening=null;
+   db.onversionchange=()=>{try{db.close()}catch(e){}db=null};
+   db.onclose=()=>{db=null};
+   res(db)};
+  r.onerror=()=>{dbOpening=null;rej(r.error)};
+  r.onblocked=()=>{dbOpening=null;rej(new Error('Projects storage blocked by another tab'))};
+ });
+ return dbOpening;
+}
+const isClosingErr=e=>!!e&&(e.name==='InvalidStateError'||/closing|connection is closed/i.test(e.message||''));
+async function tx(mode,fn){
+ for(let attempt=0;;attempt++){
+  try{
+   if(!db)await openDB();
+   return await new Promise((res,rej)=>{
+    let r;try{r=fn(db.transaction('projects',mode).objectStore('projects'))}
+    catch(e){rej(e);return}
+    r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);
+   });
+  }catch(e){
+   if(attempt===0&&isClosingErr(e)){db=null;continue}
+   throw e;
+  }
+ }
+}
 const all=()=>tx('readonly',s=>s.getAll());
 const put=p=>tx('readwrite',s=>s.put(p));
 const del=id=>tx('readwrite',s=>s.delete(id));
@@ -95,6 +141,7 @@ function renderLogin(){
   }catch(err){authBusy=false;authError=err.message||'Sign in failed';renderLogin()}
  });
 }
+let localReadyResolve;const localReady=new Promise(r=>{localReadyResolve=r});
 async function loadLocal(){
  if(!db)await openDB();
  projects=(await all()).filter(p=>!deletedIds.has(p.id));
@@ -107,6 +154,7 @@ async function loadLocal(){
   if(p.thumb&&!(p.state&&p.state.clips&&p.state.clips.length)){p.thumb='';p.updated=Date.now();dirty=true}
   if(dirty)await put(p);
  }
+ localReadyResolve();
 }
 async function afterLogin(){
  /* Login-from-form path: init() returned at the login screen before
@@ -182,21 +230,44 @@ function scheduleCloud(p){
  if(!window.TLSCloud||!TLSCloud.configured()||!p||deletedIds.has(p.id))return;
  clearTimeout(cloudTimers[p.id]);
  setCloudStatus(navigator.onLine?'saving':'offline');
- cloudTimers[p.id]=setTimeout(()=>pushCloud(p),1500);
+ const id=p.id; /* capture id only: the object may be replaced by a sync merge */
+ cloudTimers[id]=setTimeout(()=>{delete cloudTimers[id];pushCloud(id)},1500);
 }
-async function pushCloud(p){
- if(!TLSCloud.configured()||deletedIds.has(p.id)||!projects.some(x=>x.id===p.id))return;
- if(!navigator.onLine){setCloudStatus('offline');return}
+function pushCloud(id){
+ return enqueue(async()=>{
+  if(!TLSCloud.configured()||deletedIds.has(id))return;
+  const p=projects.find(x=>x.id===id); /* fresh copy, never a stale pre-merge object */
+  if(!p)return;
+  if(!navigator.onLine){setCloudStatus('offline');return}
+  try{
+   p.mediaRefs=await TLSCloud.uploadMedia(p);
+   if(deletedIds.has(id))return;
+   await TLSCloud.push(p);
+   p.cloud=true;p.cloudSyncedAt=Date.now();await put(p);setCloudStatus('saved');
+   if(!home.hidden)render();
+  }catch(e){setCloudStatus(e.code==='offline'?'offline':'error')}
+ });
+}
+/* Safety stash: a watermark deletion (project missing from cloud list)
+   must never be unrecoverable if the list was wrong. Keep the last 5
+   such projects (no thumb) in localStorage tls_trash for manual
+   restore. Intentional user deletes are NOT stashed (direct delete). */
+function stashTrash(p){
  try{
-  p.mediaRefs=await TLSCloud.uploadMedia(p);
-  await TLSCloud.push(p);
-  p.cloud=true;p.cloudSyncedAt=Date.now();await put(p);setCloudStatus('saved');
-  if(!home.hidden)render();
- }catch(e){setCloudStatus(e.code==='offline'?'offline':'error')}
+  const t=JSON.parse(localStorage.getItem('tls_trash')||'[]');
+  t.unshift({at:Date.now(),project:{...p,thumb:''}});
+  localStorage.setItem('tls_trash',JSON.stringify(t.slice(0,5)));
+ }catch(e){}
 }
-async function syncCloud(manual){
- if(!window.TLSCloud||!TLSCloud.configured()||syncing)return;
- if(!navigator.onLine){setCloudStatus('offline');if(manual)TLS.toast('Offline — will sync when online');return}
+function syncCloud(manual){
+ if(!window.TLSCloud||!TLSCloud.configured())return Promise.resolve();
+ if(!navigator.onLine){setCloudStatus('offline');if(manual)TLS.toast('Offline — will sync when online');return Promise.resolve()}
+ if(syncPromise)return syncPromise; /* coalesce: one sync in queue at a time */
+ syncPromise=enqueue(()=>syncCloudInner(manual))
+  .finally(()=>{syncPromise=null});
+ return syncPromise;
+}
+async function syncCloudInner(manual){
  syncing=true;setCloudStatus('saving');
  try{
   if(!db)await loadLocal(); /* fresh-device login: db may not be open yet */
@@ -206,18 +277,29 @@ async function syncCloud(manual){
   for(const e of queue){
    const id=typeof e==='string'?e:e.id,media=typeof e==='string'?[]:(e.media||[]);
    markDeleted(id);
-   try{await TLSCloud.remove(id,media)}catch(err){stillQueued.push({id,media,at:Date.now()})}
+   try{await TLSCloud.removeVerified(id,media)}catch(err){stillQueued.push({id,media,at:Date.now()})}
   }
   setDeleteQueue(stillQueued);
   const syncAt=Date.now();
   const rows=await TLSCloud.list();
+  /* Empty-list guard: an auto sync that suddenly sees ZERO cloud rows
+     while this device holds confirmed-synced projects is far more
+     likely a session/RLS glitch than a real delete-everything.
+     Watermark-merging it would drop every local copy (the Untitled
+     Reel loss). Pause instead; a manual Sync now overrides, for the
+     genuine "deleted everything on another device" case. */
+  if(!rows.length&&!manual&&lastSyncAt()
+   &&projects.some(p=>p.cloud&&p.cloudSyncedAt&&!deletedIds.has(p.id))){
+   throw Object.assign(new Error('Cloud list came back empty — sync paused to protect local projects. Tap Sync now to confirm.'),
+    {code:'empty_cloud_list'});
+  }
   const {merged,toPush,toDelete,cleanup,cloudCount:cc}=TLSCloud.mergeProjects(projects,rows,deletedIds,{lastSyncAt:lastSyncAt(),syncAt});
   cloudCount=cc;try{localStorage.setItem('tls_cloud_count',String(cc))}catch(e){}
   /* Storage maintenance: hard-delete leftover v11.2 tombstone rows and
      rows for ids deleted on this device (media first, then database
      row) so nothing lingers in Supabase. Failure = queue + retry. */
   for(const c of cleanup||[]){
-   try{await TLSCloud.remove(c.id,c.media)}
+   try{await TLSCloud.removeVerified(c.id,c.media)}
    catch(err){queueCloudDelete(c.id,c.media)}
   }
   try{localStorage.setItem('tls_cloud_count',String(cloudCount))}catch(e){}
@@ -225,13 +307,24 @@ async function syncCloud(manual){
      drop local copy + its local media here too, never re-push. */
   for(const id of toDelete||[]){
    const gone=projects.find(x=>x.id===id);
+   /* Watermark deletions get a local safety stash (tls_trash) so a
+      wrong cloud list is recoverable; intentional deletes don't. */
+   if(gone&&!deletedIds.has(id))stashTrash(gone);
    markDeleted(id);await del(id);
    if(gone)await deleteLocalMedia(gone,merged);
    if(currentId===id){currentId='';localStorage.removeItem('tls_current_id')}
   }
-  projects=merged;
+  /* A delete clicked while this sync was queued/running marked its id
+     dead and filtered the array; never let the stale merge resurrect
+     it in memory, IndexedDB, or the cloud. */
+  projects=merged.filter(p=>!deletedIds.has(p.id));
   for(const p of projects)await put(p);
-  for(const p of toPush){p.mediaRefs=await TLSCloud.uploadMedia(p);await TLSCloud.push(p);p.cloud=true;p.legacy=false;p.cloudSyncedAt=Date.now();await put(p)}
+  for(const p of toPush){
+   if(deletedIds.has(p.id))continue;
+   p.mediaRefs=await TLSCloud.uploadMedia(p);
+   if(deletedIds.has(p.id))continue;
+   await TLSCloud.push(p);p.cloud=true;p.legacy=false;p.cloudSyncedAt=Date.now();await put(p);
+  }
   /* Watermark only advances after a fully successful sync. */
   try{localStorage.setItem('tls_last_sync_at',String(syncAt))}catch(e){}
   setCloudStatus('saved');if(!home.hidden)render();
@@ -262,17 +355,39 @@ function deleteLocalMedia(p,remaining){
   }catch(e){resolve()}
  });
 }
-async function persistCurrent(state,liked,withThumb){
- if(!currentId||deletedIds.has(currentId))return;
- let p=projects.find(x=>x.id===currentId);
- if(!p){p={id:currentId,saved:false,thumb:''};projects.push(p)}
- p.name=cleanName(state.name);state.name=p.name;p.state=JSON.parse(JSON.stringify(state));p.liked=liked;p.updated=Date.now();
- /* Thumbnail belongs to THIS project only: snapshot only when it has
-    its own clips; an empty project gets the blank placeholder, never
-    the previous project's canvas frame. */
- if(!(state.clips&&state.clips.length))p.thumb='';
- else if(withThumb&&Date.now()-lastThumb>4000){const t=window.TLS&&TLS.snapshot();if(t){p.thumb=t;lastThumb=Date.now()}}
- await put(p);scheduleCloud(p);
+function persistCurrent(state,liked,withThumb){
+ const id=currentId; /* capture at call time, not when the queue runs */
+ if(!id||deletedIds.has(id))return Promise.resolve();
+ return enqueue(async()=>{
+  if(deletedIds.has(id))return; /* deleted while queued: never resurrect */
+  if(window.TLSAuth&&!TLSAuth.user)return; /* login screen autosave: ignore */
+  /* Wait briefly for the initial local load so an early autosave
+     isn't dropped just because projects[] isn't populated yet. */
+  await Promise.race([localReady,new Promise(r=>setTimeout(r,1500))]);
+  if(deletedIds.has(id))return;
+  const p=projects.find(x=>x.id===id);
+  /* NEVER fabricate a project entry here. v11.3 created {id:currentId}
+     when the entry was missing, so an autosave after a delete/sync
+     removal resurrected the project locally and re-pushed it. New
+     projects are created only by createFrom/duplicate. */
+  if(!p)return;
+  const nextState=JSON.parse(JSON.stringify(state));
+  nextState.name=cleanName(nextState.name);
+  const unchanged=p.state&&JSON.stringify(p.state)===JSON.stringify(nextState)
+   &&JSON.stringify(p.liked||[])===JSON.stringify(liked||[]);
+  /* No-change autosaves (open, visibilitychange, pagehide) must not
+     bump `updated`: that made every opened project look edited,
+     churned cloud rows during unrelated deletes, and defeated the
+     watermark. Only a missing thumbnail justifies a write. */
+  if(unchanged&&!(withThumb&&state.clips&&state.clips.length&&!p.thumb))return;
+  p.name=nextState.name;p.state=nextState;p.liked=liked;p.updated=Date.now();
+  /* Thumbnail belongs to THIS project only: snapshot only when it has
+     its own clips; an empty project gets the blank placeholder, never
+     the previous project's canvas frame. */
+  if(!(state.clips&&state.clips.length))p.thumb='';
+  else if(withThumb&&Date.now()-lastThumb>4000){const t=window.TLS&&TLS.snapshot();if(t){p.thumb=t;lastThumb=Date.now()}}
+  await put(p);scheduleCloud(p);
+ });
 }
 window.__tlsOnSave=(state,liked)=>{persistCurrent(state,liked,true).catch(()=>{})};
 async function openProject(p){
@@ -291,11 +406,12 @@ async function createFrom(state){
     canvas frame onto the new card (shared-thumbnail bug). */
  const s=JSON.parse(JSON.stringify(state));s.name=cleanName(s.name);
  const p={id:newId(),name:s.name,state:s,liked:[...TLS.getLiked()],updated:Date.now(),saved:false,thumb:'',mediaRefs:[],cloud:false,cloudSyncedAt:null};
- projects.push(p);await put(p);scheduleCloud(p);await openProject(p);
+ await enqueue(async()=>{projects.push(p);await put(p);scheduleCloud(p)});
+ await openProject(p);
 }
 
 /* ---------- Bottom sheet (replaces prompt/confirm) ---------- */
-let sheetRoot=null,sheetProject=null;
+let sheetRoot=null,sheetProject=null,sheetProjectId='';
 function ensureSheet(){
  if(sheetRoot)return sheetRoot;
  sheetRoot=document.createElement('div');
@@ -304,7 +420,10 @@ function ensureSheet(){
  document.body.appendChild(sheetRoot);
  sheetRoot.addEventListener('click',async e=>{
   const b=e.target.closest('[data-sheet]');if(!b)return;
-  const a=b.dataset.sheet,p=sheetProject;
+  const a=b.dataset.sheet;
+  /* Stable id captured when the sheet opened; re-find the live object
+     (a sync merge may have replaced the array/objects since). */
+  const p=projects.find(x=>x.id===sheetProjectId)||sheetProject;
   if(a==='close')closeSheet();
   else if(a==='cloudTest')await testCloud();
   else if(a==='cloudSync'){closeSheet();await syncCloud(true)}
@@ -321,35 +440,54 @@ function ensureSheet(){
   else if(!p)return;
   else if(a==='rename')openRename(p);
   else if(a==='duplicate'){
-   const d=JSON.parse(JSON.stringify(p));d.id=newId();d.name=p.name+' copy';if(d.state)d.state.name=d.name;d.updated=Date.now();d.cloud=false;d.cloudSyncedAt=null;d.legacy=false;
-   projects.push(d);await put(d);scheduleCloud(d);closeSheet();render();TLS.toast('Duplicated “'+p.name+'”');
+   const srcId=p.id;closeSheet();
+   await enqueue(async()=>{
+    const src=projects.find(x=>x.id===srcId);if(!src||deletedIds.has(srcId))return;
+    const d=JSON.parse(JSON.stringify(src));d.id=newId();d.name=src.name+' copy';if(d.state)d.state.name=d.name;d.updated=Date.now();d.cloud=false;d.cloudSyncedAt=null;d.legacy=false;
+    projects.push(d);await put(d);scheduleCloud(d);render();TLS.toast('Duplicated “'+src.name+'”');
+   });
   }
   else if(a==='save'){
-   p.saved=!p.saved;p.updated=Date.now();await put(p);scheduleCloud(p);closeSheet();render();TLS.toast(p.saved?'Saved to Saved tab 🔖':'Removed from Saved');
+   const srcId=p.id;closeSheet();
+   await enqueue(async()=>{
+    const t=projects.find(x=>x.id===srcId);if(!t||deletedIds.has(srcId))return;
+    t.saved=!t.saved;t.updated=Date.now();await put(t);scheduleCloud(t);render();
+    TLS.toast(t.saved?'Saved to Saved tab 🔖':'Removed from Saved');
+   });
   }
   else if(a==='delete')openDelete(p);
   else if(a==='deleteConfirm'){
    /* Delete EVERYWHERE + DATABASE (user rule, storage maintenance):
       this device + Supabase database row (hard delete, no tombstone)
-      + cloud media objects + local media files. Mark deleted first +
-      cancel any pending autosave so nothing can re-push/resurrect it;
-      offline or failed cloud delete stays queued and retries on every
-      sync. Only this project id is touched — other projects stay. */
-   const media=p.mediaRefs||[];
-   markDeleted(p.id);
-   await del(p.id);projects=projects.filter(x=>x.id!==p.id);
-   await deleteLocalMedia(p,projects);
-   let cloudDone=false;
-   if(window.TLSCloud&&TLSCloud.configured()&&navigator.onLine){
-    try{await TLSCloud.remove(p.id,media);cloudDone=true}
-    catch(e){queueCloudDelete(p.id,media)}
-   }else if(window.TLSCloud&&TLSCloud.configured()){
-    queueCloudDelete(p.id,media);
-   }
-   if(currentId===p.id){currentId='';localStorage.removeItem('tls_current_id')}
+      + cloud media objects + local media files.
+      v11.4 race fix: snapshot the stable id/name/media NOW, mark the
+      id dead + remove it from the list immediately (blocks autosave,
+      scheduled pushes and merge resurrection), then run the actual
+      IDB/media/cloud delete through the same FIFO queue as sync — so
+      a sync already in flight finishes first and this delete, queued
+      after it, has the final word even if that sync re-pushed the row.
+      Cloud delete is verified (deleted count / re-list); unconfirmed
+      deletes stay queued and are NOT toasted as deleted. */
+   const snap={id:sheetProjectId||p.id,name:p.name,media:p.mediaRefs||[],cloud:!!p.cloud};
+   markDeleted(snap.id);
+   projects=projects.filter(x=>x.id!==snap.id);
+   if(currentId===snap.id){currentId='';localStorage.removeItem('tls_current_id')}
    closeSheet();render();
-   if(cloudDone&&p.cloud&&cloudCount!==null&&cloudCount>0){cloudCount--;try{localStorage.setItem('tls_cloud_count',String(cloudCount))}catch(e){}}
-   TLS.toast(cloudDone?'Deleted everywhere + database ☁ “'+p.name+'”':'Deleted here — database delete queued ☁');
+   await enqueue(async()=>{
+    await del(snap.id);
+    projects=projects.filter(x=>x.id!==snap.id);
+    await deleteLocalMedia(p,projects);
+    let cloudDone=false;
+    if(window.TLSCloud&&TLSCloud.configured()&&navigator.onLine){
+     try{await TLSCloud.removeVerified(snap.id,snap.media);cloudDone=true}
+     catch(e){queueCloudDelete(snap.id,snap.media)}
+    }else if(window.TLSCloud&&TLSCloud.configured()){
+     queueCloudDelete(snap.id,snap.media);
+    }
+    render();
+    if(cloudDone&&snap.cloud&&cloudCount!==null&&cloudCount>0){cloudCount--;try{localStorage.setItem('tls_cloud_count',String(cloudCount))}catch(e){}}
+    TLS.toast(cloudDone?'Deleted everywhere + database ☁ “'+snap.name+'”':'Deleted here — database delete queued ☁');
+   });
   }
   else if(a==='renameSave')await saveRename(p);
  });
@@ -368,8 +506,8 @@ function openSheet(html){
 function closeSheet(instant){
  if(!sheetRoot||sheetRoot.hidden)return;
  sheetRoot.classList.remove('show');
- if(instant){sheetRoot.hidden=true;sheetProject=null;return}
- setTimeout(()=>{sheetRoot.hidden=true;sheetProject=null},220);
+ if(instant){sheetRoot.hidden=true;sheetProject=null;sheetProjectId='';return}
+ setTimeout(()=>{sheetRoot.hidden=true;sheetProject=null;sheetProjectId=''},220);
 }
 function sheetHead(p){
  return '<div class="psheetHead">'
@@ -377,7 +515,7 @@ function sheetHead(p){
   +'<div><strong>'+esc(p.name)+'</strong><small>'+ago(p.updated)+' · '+sizeOf(p)+(p.saved?' · Saved':'')+'</small></div></div>';
 }
 function openMenu(p){
- sheetProject=p;
+ sheetProject=p;sheetProjectId=p.id;
  openSheet(sheetHead(p)
   +'<button class="paction" data-sheet="rename">'+icon('pen')+'<span>Rename</span></button>'
   +'<button class="paction" data-sheet="duplicate">'+icon('copy')+'<span>Duplicate</span></button>'
@@ -386,7 +524,7 @@ function openMenu(p){
   +'<button class="paction cancel" data-sheet="close">Cancel</button>');
 }
 function openRename(p){
- sheetProject=p;
+ sheetProject=p;sheetProjectId=p.id;
  openSheet('<h3 class="psheetTitle">Rename project</h3>'
   +'<input id="prenameInput" class="prenameInput" type="text" maxlength="80" value="'+esc(p.name)+'" aria-label="Project name" autocomplete="off">'
   +'<div class="psheetBtns"><button class="psheetBtn" data-sheet="close">Cancel</button>'
@@ -397,14 +535,18 @@ function openRename(p){
 async function saveRename(p){
  if(!p)return;
  const input=document.getElementById('prenameInput');
- const n=cleanName(input?input.value:p.name);
- p.name=n;if(p.state)p.state.name=n;p.updated=Date.now();
- await put(p);scheduleCloud(p);
- if(p.id===currentId&&p.state)TLS.loadState(p.state,p.liked||[]);
- closeSheet();render();TLS.toast('Renamed to “'+n+'”');
+ const n=cleanName(input?input.value:p.name),id=p.id;
+ closeSheet();
+ await enqueue(async()=>{
+  const t=projects.find(x=>x.id===id);if(!t||deletedIds.has(id))return;
+  t.name=n;if(t.state)t.state.name=n;t.updated=Date.now();
+  await put(t);scheduleCloud(t);
+  if(id===currentId&&t.state)TLS.loadState(t.state,t.liked||[]);
+  render();TLS.toast('Renamed to “'+n+'”');
+ });
 }
 function openDelete(p){
- sheetProject=p;
+ sheetProject=p;sheetProjectId=p.id;
  openSheet(sheetHead(p)
   +'<p class="psheetText">Delete this project from this device, cloud database and cloud media? It will disappear everywhere and free storage. This cannot be undone.</p>'
   +'<div class="psheetBtns"><button class="psheetBtn" data-sheet="close">Cancel</button>'
@@ -413,7 +555,7 @@ function openDelete(p){
 
 /* ---------- Cloud settings sheet ---------- */
 function openCloud(){
- sheetProject=null;
+ sheetProject=null;sheetProjectId='';
  const u=window.TLSAuth&&TLSAuth.user;
  openSheet('<h3 class="psheetTitle">☁ Cloud save</h3>'
   +'<p class="psheetText" id="pcloudLine">'+cloudStatusText()+'</p>'
@@ -427,7 +569,7 @@ function openCloud(){
   +'<button class="paction cancel" data-sheet="close">Close</button>');
 }
 function openAccount(){
- sheetProject=null;
+ sheetProject=null;sheetProjectId='';
  const u=window.TLSAuth&&TLSAuth.user;
  openSheet('<div class="psheetHead"><span class="pavatar big">'+avatarHTML()+'</span>'
   +'<div><strong>'+esc(u?u.email:'Account')+'</strong><small>'+cloudStatusText()+'</small></div></div>'
