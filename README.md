@@ -129,3 +129,8 @@ Built on the user-provided Isai Studio source base, rebranded and Tamil-first:
 - Supabase cloud save: anon key pasted in the studio cloud sheet, stored in browser localStorage, never in code/repo
 
 Deploy: push to GitHub `main` → Vercel auto-deploys.
+
+## v15 — Full merge (script ⇄ studio, real media, no placeholders)
+- `bridge_pack.py spec.json outdir`: script method (fresh Pexels clips + original song + Whisper timings) trims exact media fast → pack folder `bridge.json + song.mp3 + clip-01.mp4…`.
+- Studio ⇄ Bridge → Import FULL pack: select ALL pack files together; clips/song matched by filename, loaded parallel, strict mode stops if any real media missing (no placeholder). URL media also parallel + strict.
+- Timeline: 01 song, 02 real clips, 03 caps + cursive under, black bars, end black COMMENT PANNUNGA centre. Export MP4 from studio; script MP4 remains fast perfect fallback.

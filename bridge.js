@@ -1,5 +1,5 @@
 'use strict';
-/* v14 Muse ⇄ Studio bridge. Muse script sends one JSON (file, ?bridgeUrl=,
+/* v15 Muse ⇄ Studio bridge. Muse script sends one JSON (file, ?bridgeUrl=,
    or ?bridge=base64url) -> studio auto-creates a new cloud project with
    song/clips/lyric titles/objects/comment-end on the timeline tracks.
    Export: current project -> same JSON for Muse script. Login still required:
@@ -50,7 +50,9 @@ function normLines(d){
  }).filter(l=>l.text&&l.b>l.a).sort((x,y)=>x.a-y.a);
 }
 
-async function importBridge(d,source){
+async function importBridge(d,source,localFiles){
+ const local=new Map((localFiles||[]).map(f=>[f.name.toLowerCase(),f]));
+ const strict=d.strict!==false&&d.allowPlaceholders!==true;
  if(busy)throw Error('Bridge import already running');
  if(!d||typeof d!=='object')throw Error('Bridge JSON invalid');
  if(!window.TLS||!TLS.ready())throw Error('Studio still loading — try again');
@@ -71,13 +73,26 @@ async function importBridge(d,source){
   state.ratio=d.ratio||'9:16';state.hd=num(d.hd,1080);
   state.transition=style.transition||'fade';
 
-  /* 02 video track */
+  /* 02 video track — v15 full merge: real media only, parallel load */
+  const getMedia=async(spec,label)=>{
+   const fileName=String(spec.file||spec.fileName||'').split('/').pop().toLowerCase();
+   if(fileName&&local.has(fileName))return register(local.get(fileName));
+   if(spec.url)return register(await fetchFile(spec.url,spec.name||label));
+   throw Error(label+': no file/url (placeholder blocked)');
+  };
+  const clipItems=await Promise.all(clipsIn.map(async(c,i)=>{
+   try{return await getMedia(c,c.name||('clip '+(i+1)))}
+   catch(e){failed.push((c.name||('clip '+(i+1)))+': '+e.message);return null}
+  }));
+  const songSpec=typeof d.song==='string'?{url:d.song}:(d.song||{});
+  let songItem=null;
+  if(songSpec.url||songSpec.file){try{songItem=await getMedia(songSpec,songSpec.name||'song')}catch(e){failed.push('song: '+e.message)}}
+  else if(d.song)failed.push('song: no file/url (placeholder blocked)');
+  if(strict&&failed.length)throw Error('Full merge stopped — real media missing: '+failed.join('; '));
   let cursor=0;
   for(const [i,c] of clipsIn.entries()){
    const dur=clamp(num(c.duration??((c.end??c.b)!==undefined?(num(c.end??c.b)-num(c.start??c.a)):0),4),.3,120);
-   let item=null;
-   if(c.url){try{item=await register(await fetchFile(c.url,c.name||('clip-'+(i+1))))}
-     catch(e){failed.push((c.name||('clip '+(i+1)))+': '+e.message)}}
+   let item=clipItems[i];
    if(!item)item=await register(await solidFile('bridge-clip-'+(i+1),'#14202e',c.name||('Scene '+(i+1))));
    const srcIn=clamp(num(c.sourceIn??c.in,0),0,Math.max(0,(item.duration||dur)-.1));
    state.clips.push({id:'b'+Date.now().toString(36)+i,src:item.id,a:srcIn,
@@ -98,14 +113,9 @@ async function importBridge(d,source){
   }
 
   /* 01 music track */
-  const song=d.song||{};
-  const songUrl=typeof song==='string'?song:song.url;
-  if(songUrl){
-   try{const item=await register(await fetchFile(songUrl,song.name||'bridge-song'));
-    state.music=item.id;state.offset=num(song.offset,0);state.delay=num(song.delay,0);
-    state.level=num(song.level,80);state.songEnd=song.end?num(song.end):undefined;
-   }catch(e){failed.push('song: '+e.message)}
-  }
+  const song=songSpec;
+  if(songItem){state.music=songItem.id;state.offset=num(song.offset,0);state.delay=num(song.delay,0);
+   state.level=num(song.level,80);state.songEnd=song.end?num(song.end):undefined;state.ambient=num(song.ambient,0);state.fadeOut=num(song.fadeOut,1)}
 
   /* 03 text track: caps + cursive directly under (Lyric) or ★ My Style */
   const titleStyle=(style.titleStyle||style.style||'lyric').toLowerCase()==='mystyle'?'MyStyle':'Lyric';
@@ -129,8 +139,8 @@ async function importBridge(d,source){
   /* 04 object/cutout track (optional) */
   state.objects=[];
   for(const [i,o] of (Array.isArray(d.objects)?d.objects:[]).entries()){
-   if(!o.url)continue;
-   try{const item=await register(await fetchFile(o.url,o.name||('object-'+(i+1))));
+   if(!o.url&&!o.file)continue;
+   try{const item=await getMedia(o,o.name||('object-'+(i+1)));
     state.objects.push({id:'bo'+Date.now().toString(36)+i,assetId:item.id,name:item.name,
      a:num(o.a??o.start,0),b:num(o.b??o.end,num(o.a??o.start,0)+4),
      x:num(o.x,50),y:num(o.y,55),size:num(o.size,34),opacity:100,mirror:false,
@@ -178,8 +188,8 @@ function openDialog(){
   root=document.createElement('div');root.id='bridgeRoot';
   root.innerHTML=`<div class="bridgeScrim"></div><div class="bridgeSheet" role="dialog" aria-modal="true" aria-label="Muse bridge">
    <div class="bridgeGrab"></div><h2>⇄ Muse Bridge</h2>
-   <p class="bridgeNote">Muse script JSON import pannina song, clips, lyric timing ellame timeline tracks-la automatic set aagum. Project export pannina Muse-ku JSON pogum.</p>
-   <label class="bridgeBtn primary">📥 Import bridge JSON<input type="file" id="bridgeFile" accept=".json,application/json" hidden></label>
+   <p class="bridgeNote">FULL MERGE: bridge.json + song + clips ellame onna select pannunga — real media timeline-la automatic set aagum, placeholder illa.</p>
+   <label class="bridgeBtn primary">📥 Import FULL pack (JSON + song + clips)<input type="file" id="bridgeFile" accept=".json,application/json,video/*,audio/*,image/*" multiple hidden></label>
    <textarea id="bridgePaste" rows="5" placeholder='Paste bridge JSON here… {"schema":"tls-bridge/1","name":"…","song":{"url":"…"},"clips":[…],"lyrics":[…]}'></textarea>
    <button class="bridgeBtn" id="bridgePasteBtn">Paste JSON-la project create pannu</button>
    <button class="bridgeBtn" id="bridgeExportBtn">📤 Export current project JSON (Muse-ku)</button>
@@ -189,9 +199,9 @@ function openDialog(){
   root.querySelector('.bridgeScrim').onclick=close;
   root.querySelector('#bridgeCloseBtn').onclick=close;
   root.querySelector('#bridgeFile').onchange=async e=>{
-   const f=e.target.files[0];if(!f)return;
-   try{root.querySelector('#bridgeStatus').textContent='Importing…';
-    await importBridge(JSON.parse(await f.text()),'file');close();
+   const files=[...e.target.files];const jf=files.find(f=>/\.json$/i.test(f.name));if(!jf)return;
+   try{root.querySelector('#bridgeStatus').textContent='Full merge importing real media…';
+    await importBridge(JSON.parse(await jf.text()),'pack',files.filter(f=>f!==jf));close();
    }catch(err){root.querySelector('#bridgeStatus').textContent='⚠ '+err.message}
   };
   root.querySelector('#bridgePasteBtn').onclick=async()=>{
@@ -250,5 +260,5 @@ async function linkImport(){
 }
 linkImport();
 
-window.TLSBridge={importBridge,exportBridge,openDialog,version:'14.0'};
+window.TLSBridge={importBridge,exportBridge,openDialog,version:'15.0'};
 })();
