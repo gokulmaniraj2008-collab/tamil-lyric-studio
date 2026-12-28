@@ -39,7 +39,14 @@ module.exports = async (req, res) => {
       if (!r.ok) return send(res, r.status, { error: 'supabase', message: 'Media upload failed (' + r.status + ')' });
       return send(res, 200, { ok: true });
     }
-    res.setHeader('Allow', 'GET, POST');
+    if (req.method === 'DELETE') {
+      /* Delete one media object (project delete = local + cloud + media).
+         Path already validated + scoped to the signed-in user's folder. */
+      const r = await supa(cfg, url, { method: 'DELETE' }, auth.token);
+      if (!r.ok && r.status !== 404) return send(res, r.status, { error: 'supabase', message: 'Media delete failed (' + r.status + ')' });
+      return send(res, 200, { ok: true });
+    }
+    res.setHeader('Allow', 'GET, POST, DELETE');
     return send(res, 405, { error: 'method', message: 'Method not allowed' });
   } catch (e) { return send(res, 502, { error: 'upstream', message: 'Cloud unreachable' }); }
 };
