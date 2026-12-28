@@ -25,10 +25,19 @@ module.exports = async (req, res) => {
   try {
     if (req.method === 'GET') {
       const ping = /[?&]ping=1/.test(req.url || '');
+      /* v19.2 single-row lookup for ?openProject=<id> deep links
+         (TLSCloud.fetchProject): same owner/null scope, returns an
+         array of 0 or 1 rows so the client never downloads every
+         project (state+thumbs) just to open one Muse direct project,
+         and never has to wait behind a full sync/cleanup queue. */
+      const wantId = new URL(req.url, 'http://x').searchParams.get('id') || '';
+      if (wantId && wantId.length > 200)
+        return send(res, 400, { error: 'bad_id', message: 'Missing project id' });
       /* Include legacy pre-login rows (user_id null) so first signed-in
          sync can pull + claim them; RLS select policy must allow null
          (see v11.1 SQL in cloud.js). Owned rows stay owner-only. */
       const path = '/rest/v1/studio_projects?or=(user_id.eq.' + encodeURIComponent(uid) + ',user_id.is.null)'
+        + (wantId ? '&id=eq.' + encodeURIComponent(wantId) : '')
         + (ping ? '&select=id&limit=1' : '&select=*&order=updated_at.desc');
       const r = await supa(cfg, path, { headers }, auth.token);
       const text = await r.text();
