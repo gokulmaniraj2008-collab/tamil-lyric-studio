@@ -8,7 +8,7 @@
 const DEFAULT_URL='https://bgklyojukodfovlxityq.supabase.co';
 const KEY_STORE='tls_supabase_anon_key',URL_STORE='tls_supabase_url',MODE_STORE='tls_cloud_mode'; /* legacy manual-mode keys, cleaned on load */
 let directDown=false; /* /api said env not set: stop retrying this session */
-const CLIENT_VERSION='11.6';
+const CLIENT_VERSION='11.7';
 const versionHeaders=()=>({'X-TLS-Client-Version':CLIENT_VERSION});
 const SQL=[
 "-- Tamil Lyric Studio v11 — login + per-user cloud (run once in Supabase SQL Editor)",
@@ -235,60 +235,88 @@ async function list(){
  const res=await directReq('/api/projects',{method:'GET'});return res.json()}
 async function push(p){
  return directReq('/api/projects',{method:'POST',body:JSON.stringify(projectToRow(p))})}
-/* Delete everywhere + database (v11.3, storage maintenance): media
-   objects first, then HARD DELETE the studio_projects row via
-   DELETE /api/projects?id= (owner-scoped server-side). No tombstone
-   row is left taking database space. Other devices drop their stale
-   local copy via the cloudSyncedAt/lastSyncAt watermark merge above
-   instead of resurrecting it. Throws on failure so the caller can
-   queue + retry (offline). */
-async function remove(id,mediaRefs){
+/* Delete everywhere + database (v11.7 row-first): HARD DELETE the
+   studio_projects row FIRST and verify it, then delete media objects
+   best-effort. Live v11.6 failure: media deleted first and THREW
+   ("Media delete failed") before the row DELETE was ever attempted,
+   so 2 Test rows stayed in Supabase forever queued behind a media
+   error (likely storage RLS / owner-folder mismatch on legacy media
+   paths — version header was present, empty media cannot fail).
+   A media failure must NEVER block the database row delete (user
+   rule: direct database delete, storage maintenance): media failures
+   are collected with their exact HTTP/server error code and returned
+   so the caller queues a SEPARATE media-cleanup retry + shows it in
+   diagnostics. No tombstone row is left. Other devices drop their
+   stale local copy via the cloudSyncedAt/lastSyncAt watermark. */
+async function removeMedia(mediaRefs){
+ const failed=[];let deleted=0;
  for(const ref of mediaRefs||[]){
   if(!ref||!ref.path)continue;
-  const res=await fetch('/api/media?path='+encodeURIComponent(ref.path),
-   {method:'DELETE',credentials:'same-origin',headers:versionHeaders()});
-  if(!res.ok&&res.status!==404)throw Object.assign(new Error('Media delete failed'),{code:'http'+res.status});
+  try{
+   const res=await fetch('/api/media?path='+encodeURIComponent(ref.path),
+    {method:'DELETE',credentials:'same-origin',headers:versionHeaders()});
+   if(res.ok||res.status===404){deleted++;continue}
+   let serverError='',msg='';
+   try{const j=await res.json();serverError=j.supabaseError||j.error||'';
+    msg=j.message||''}catch(e){}
+   failed.push({path:ref.path,status:res.status,code:'http'+res.status,
+    serverError,error:'Media delete failed ('+res.status
+     +(serverError?': '+serverError:'')+')'+(msg?' — '+msg:'')});
+  }catch(e){
+   failed.push({path:ref.path,status:0,code:'offline',serverError:'',
+    error:'Media delete failed (network)'});
+  }
  }
+ return {deleted,failed};
+}
+async function deleteRow(id){
  const res=await directReq('/api/projects?id='+encodeURIComponent(id),{method:'DELETE'});
  const body=await res.json().catch(()=>({}));
  if(typeof body.remaining==='number'&&body.remaining>0)
   throw Object.assign(new Error('Cloud delete not confirmed — '+body.remaining+' row(s) still in database'),
    {code:'delete_unverified',deleted:body.deleted,remaining:body.remaining,rowsLeft:body.remaining});
- return {ok:true,deleted:typeof body.deleted==='number'?body.deleted:null,
+ return {deleted:typeof body.deleted==='number'?body.deleted:null,
   remaining:typeof body.remaining==='number'?body.remaining:null};
 }
-/* Delete + verify (v11.4 race fix): a DELETE that reports 0 rows is
-   NOT success until a re-list confirms the row is really gone — it
-   may have been re-pushed by a concurrent sync/autosave after the
-   delete landed, or the row may belong to a scope the delete missed.
-   If the row is still listed, retry the delete once and re-list;
-   still present => throw so the caller queues it and does NOT toast
-   "deleted". Returns {deleted, verified:true} only when confirmed. */
+async function remove(id,mediaRefs){
+ const row=await deleteRow(id); /* row first — media can never block it */
+ const media=await removeMedia(mediaRefs);
+ return {ok:true,...row,mediaDeleted:media.deleted,mediaFailed:media.failed};
+}
+/* Delete + verify (v11.4 race fix, v11.7 row-first): a DELETE that
+   reports 0 rows is NOT success until a re-list confirms the row is
+   really gone — it may have been re-pushed by a concurrent
+   sync/autosave after the delete landed, or the row may belong to a
+   scope the delete missed. If the row is still listed, retry the row
+   delete once and re-list; still present => throw so the caller
+   queues it and does NOT toast "deleted". Media is attempted once,
+   only after the row is verified gone, and media failures ride along
+   in the result (mediaFailed) instead of throwing. */
 async function removeVerified(id,mediaRefs,opts){
  const expectRow=!!(opts&&opts.expectRow);
- /* Always re-list and count EVERY row carrying this id (not just when
-    the DELETE reported 0): a concurrent push from another device can
-    recreate the row after a successful delete, and deleted>0 alone
-    proved nothing in the live failure. Retry once, then throw so the
-    caller queues it and does NOT toast "deleted". */
- let r=await remove(id,mediaRefs);
+ let r=await deleteRow(id);
  let rows=await list();
  let left=rows.filter(row=>row.id===id).length;
+ let retried=false;
+ if(left){
+  retried=true;
+  r=await deleteRow(id);
+  rows=await list();
+  left=rows.filter(row=>row.id===id).length;
+ }
+ if(left)throw Object.assign(new Error('Cloud delete not confirmed — '+left+' row(s) still in database'),
+  {code:'delete_unverified',rowsLeft:left});
  /* deleted=0 + row not in the scoped re-list is only "already gone"
     when no row was expected. For a project the UI believed was in
     the cloud (expectRow), 0 deleted + invisible row can equally be
     an RLS/scope-blocked row the list cannot see — that false
     "verified" hid the live v11.5 failure. Fail loudly instead;
     the queued retry (expectRow off) clears it if it truly is gone. */
- if(!left&&!(expectRow&&r.deleted===0))return {...r,verified:true,alreadyGone:r.deleted===0};
- r=await remove(id,mediaRefs);
- rows=await list();
- left=rows.filter(row=>row.id===id).length;
- if(!left&&!(expectRow&&r.deleted===0))return {...r,verified:true,retried:true};
- if(!left)throw Object.assign(new Error('Cloud delete not confirmed — database deleted 0 rows for a cloud project (row may be blocked by RLS/scope)'),
+ if(expectRow&&r.deleted===0)throw Object.assign(new Error('Cloud delete not confirmed — database deleted 0 rows for a cloud project (row may be blocked by RLS/scope)'),
   {code:'delete_zero_rows',deleted:0,rowsLeft:0});
- throw Object.assign(new Error('Cloud delete not confirmed — '+left+' row(s) still in database'),
-  {code:'delete_unverified',rowsLeft:left});
+ const media=await removeMedia(mediaRefs);
+ return {...r,verified:true,retried,alreadyGone:r.deleted===0,
+  mediaDeleted:media.deleted,mediaFailed:media.failed};
 }
 /* FIFO mutex queue (v11.4): sync, delete, cloud push and autosave
    persist must never interleave. The live failure was a sync whose
@@ -367,7 +395,7 @@ function missingMedia(p){
 
 const api={DEFAULT_URL,SQL,loggedIn,isDirect,configured,
  projectToRow,rowToProject,mergeProjects,mediaIdsOf,isTombstone,test,list,push,remove,
- removeVerified,createQueue,uploadMedia,downloadMedia,missingMedia,CLIENT_VERSION};
+ removeVerified,removeMedia,createQueue,uploadMedia,downloadMedia,missingMedia,CLIENT_VERSION};
 global.TLSCloud=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

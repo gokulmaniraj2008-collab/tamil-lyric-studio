@@ -43,6 +43,31 @@ function queueCloudDelete(id,media,name){
  const q=deleteQueue().filter(e=>(typeof e==='string'?e:e.id)!==id);
  q.push({id,media:media||[],name:name||'',at:Date.now()});setDeleteQueue(q);
 }
+/* v11.7 media-cleanup queue: the database row delete goes first and
+   is verified; media objects that fail to delete (storage RLS /
+   owner-folder mismatch on legacy paths) land HERE, separately, so
+   they can never block the row delete again. Retried on every sync,
+   visible in Insights diagnostics with the exact error code. */
+function mediaQueue(){try{return JSON.parse(localStorage.getItem('tls_media_cleanup')||'[]')}catch(e){return[]}}
+function setMediaQueue(q){try{localStorage.setItem('tls_media_cleanup',JSON.stringify(q))}catch(e){}}
+function queueMediaCleanup(id,name,failed){
+ if(!failed||!failed.length)return;
+ const q=mediaQueue().filter(e=>e.id!==id);
+ q.push({id,name:name||'',media:failed.map(f=>({path:f.path})),
+  error:failed[0].error||'Media delete failed',code:failed[0].code||'',
+  serverError:failed[0].serverError||'',at:Date.now()});
+ setMediaQueue(q);
+}
+/* After a verified row delete: queue any media failures separately and
+   return diagnostic info for recordDelete/toast. */
+function mediaResultInfo(id,name,r){
+ const failed=(r&&r.mediaFailed)||[];
+ if(failed.length)queueMediaCleanup(id,name,failed);
+ return {mediaDeleted:(r&&r.mediaDeleted)||0,mediaFailed:failed.length,
+  mediaError:failed.length?failed[0].error:undefined,
+  mediaCode:failed.length?failed[0].code:undefined,
+  mediaServerError:failed.length?failed[0].serverError:undefined};
+}
 /* v11.6 delete diagnostics: last delete outcome + cloud-only rows
    (in database, no local card) persist for Insights. A failed/queued
    database delete must be visible, never hidden behind a success
@@ -230,7 +255,15 @@ function diagnosticsHTML(){
   +'” id '+esc(shortId(ld.id))+' · '+new Date(ld.at).toLocaleString()
   +(typeof ld.deleted==='number'?' · database deleted '+ld.deleted:'')
   +(typeof ld.remaining==='number'?' · remaining '+ld.remaining:'')
+  +(ld.mediaFailed?' · ⚠ '+ld.mediaFailed+' media file(s) cleanup pending'
+    +(ld.mediaError?' ('+esc(ld.mediaError)+')':''):'')
   +(ld.error?' · '+esc(ld.error):'')+'</p>';
+ const mq=mediaQueue();
+ if(mq.length)h+='<p class="pnote">⚠ <strong>'+mq.reduce((n,e)=>n+(e.media||[]).length,0)
+  +' media file(s) cleanup pending</strong> (database rows already deleted): '
+  +mq.map(e=>'“'+esc(e.name||'project')+'” id '+esc(shortId(e.id))+' ×'+(e.media||[]).length
+    +(e.error?' — '+esc(e.error):'')).join(', ')
+  +'. Sync now retries; check storage delete policy / media path owner if it persists.</p>';
  const only=cloudOnlyRows();
  if(only.length)h+='<h3 class="ph3">Cloud-only rows (no card here)</h3>'
   +'<p class="pnote">These rows are in the database but have no project card on this device '
@@ -294,6 +327,8 @@ function cloudStatusText(){
  if(!u)return 'Sign in to sync projects to your account.';
  const pend=deleteQueue().length;
  if(pend)return '⚠ '+pend+' database delete(s) pending — not deleted yet. Tap Sync now to retry.';
+ const mq=mediaQueue().reduce((n,e)=>n+(e.media||[]).length,0);
+ if(mq)return '⚠ '+mq+' media file(s) cleanup pending — database rows deleted. Tap Sync now to retry.';
  return {saving:'Saving to cloud…',saved:'Saved to cloud · Vercel ☁',offline:'Offline — cached here, will sync when online',error:'Cloud sync problem — cached in this browser'}[cloudStatus]||'Saved to cloud · Vercel ☁';
 }
 function setCloudStatus(st){
@@ -358,12 +393,25 @@ async function syncCloudInner(manual){
     nm=typeof e==='string'?'':(e.name||'');
    markDeleted(id);
    try{const r=await TLSCloud.removeVerified(id,media);
-    recordDelete(id,nm,true,{deleted:r.deleted,remaining:r.remaining})}
+    recordDelete(id,nm,true,{deleted:r.deleted,remaining:r.remaining,...mediaResultInfo(id,nm,r)})}
    catch(err){stillQueued.push({id,media,name:nm,at:Date.now()});
     deleteFailures.push({id,name:nm,error:err.message||'delete failed'});
     recordDelete(id,nm,false,{deleted:err.deleted,remaining:err.remaining,error:err.message})}
   }
   setDeleteQueue(stillQueued);
+  /* Media-cleanup retries (v11.7): rows are already gone; best-effort
+     object deletes that keep failing stay queued + visible, and never
+     fail the sync or block anything else. */
+  {
+   const mq=mediaQueue(),mqStill=[];
+   for(const e of mq){
+    const res=await TLSCloud.removeMedia(e.media||[]);
+    if(res.failed.length)mqStill.push({id:e.id,name:e.name||'',
+     media:res.failed.map(f=>({path:f.path})),error:res.failed[0].error,
+     code:res.failed[0].code,serverError:res.failed[0].serverError,at:Date.now()});
+   }
+   setMediaQueue(mqStill);
+  }
   const syncAt=Date.now();
   const rows=await TLSCloud.list();
   /* Empty-list guard: an auto sync that suddenly sees ZERO cloud rows
@@ -383,7 +431,8 @@ async function syncCloudInner(manual){
      rows for ids deleted on this device (media first, then database
      row) so nothing lingers in Supabase. Failure = queue + retry. */
   for(const c of cleanup||[]){
-   try{await TLSCloud.removeVerified(c.id,c.media,{expectRow:true})}
+   try{const r=await TLSCloud.removeVerified(c.id,c.media,{expectRow:true});
+    mediaResultInfo(c.id,'',r)}
    catch(err){queueCloudDelete(c.id,c.media);
     deleteFailures.push({id:c.id,name:'',error:err.message||'delete failed'});
     recordDelete(c.id,'',false,{deleted:err.deleted,remaining:err.remaining,error:err.message})}
@@ -476,8 +525,10 @@ async function syncCloudInner(manual){
     +(deleteFailures[0]?deleteFailures[0].error:'See Insights diagnostics'));
   }else{
    setCloudStatus('saved');if(!home.hidden)render();
+   const mqNow=mediaQueue().reduce((n,e)=>n+(e.media||[]).length,0);
    if(manual)TLS.toast('Cloud synced ☁ '+projects.length+' project'+(projects.length===1?'':'s')
-    +' · '+cloudCount+' database row'+(cloudCount===1?'':'s'));
+    +' · '+cloudCount+' database row'+(cloudCount===1?'':'s')
+    +(mqNow?' · ⚠ '+mqNow+' media file(s) cleanup pending (see Insights)':''));
   }
  }catch(e){
   setCloudStatus(e.code==='offline'?'offline':'error');
@@ -648,7 +699,7 @@ function ensureSheet(){
     let cloudDone=false,delErr=null,delInfo={};
     if(window.TLSCloud&&TLSCloud.configured()&&navigator.onLine){
      try{const r=await TLSCloud.removeVerified(snap.id,snap.media,{expectRow:snap.cloud});
-      cloudDone=true;delInfo={deleted:r.deleted,remaining:r.remaining}}
+      cloudDone=true;delInfo={deleted:r.deleted,remaining:r.remaining,...mediaResultInfo(snap.id,snap.name,r)}}
      catch(e){delErr=e;queueCloudDelete(snap.id,snap.media,snap.name)}
     }else{
      /* Offline OR cloud not configured (directDown / signed out):
@@ -665,6 +716,7 @@ function ensureSheet(){
     render();
     if(cloudDone&&snap.cloud&&cloudCount!==null&&cloudCount>0){cloudCount--;try{localStorage.setItem('tls_cloud_count',String(cloudCount))}catch(e){}}
     TLS.toast(cloudDone?'Deleted everywhere + database ☁ “'+snap.name+'”'
+      +(delInfo.mediaFailed?' · ⚠ '+delInfo.mediaFailed+' media file(s) cleanup pending ('+(delInfo.mediaError||'media error')+')':'')
      :'⚠ Deleted here, but database delete FAILED/QUEUED: '+(delErr?delErr.message:'unknown')
       +' — row still in cloud, Sync now retries');
    });
@@ -797,11 +849,13 @@ home.addEventListener('click',async e=>{
   await enqueue(async()=>{
    try{
     const r=await TLSCloud.removeVerified(id,row.media||[],{expectRow:true});
-    recordDelete(id,row.name,true,{deleted:r.deleted,remaining:r.remaining});
+    const mi=mediaResultInfo(id,row.name,r);
+    recordDelete(id,row.name,true,{deleted:r.deleted,remaining:r.remaining,...mi});
     setCloudOnlyRows(cloudOnlyRows().filter(x=>x.id!==id));
     setDeleteQueue(deleteQueue().filter(e=>(typeof e==='string'?e:e.id)!==id));
     if(cloudCount!==null&&cloudCount>0){cloudCount--;try{localStorage.setItem('tls_cloud_count',String(cloudCount))}catch(e){}}
-    render();TLS.toast('Database row deleted ☁ “'+(row.name||'project')+'”');
+    render();TLS.toast('Database row deleted ☁ “'+(row.name||'project')+'”'
+     +(mi.mediaFailed?' · ⚠ '+mi.mediaFailed+' media file(s) cleanup pending ('+(mi.mediaError||'media error')+')':''));
    }catch(e){
     queueCloudDelete(id,row.media||[],row.name);
     recordDelete(id,row.name,false,{deleted:e.deleted,remaining:e.remaining,error:e.message});
