@@ -4,12 +4,19 @@ Free Tamil lyric video editor — mobile + desktop responsive.
 Live: https://tamil-lyric-studio.vercel.app
 Repo: https://github.com/gokulmaniraj2008-collab/tamil-lyric-studio
 
+## v8 — Edits-style editor UI + full tool toolbar
+- Editor like Edits screenshots: ✕ back to Projects, project name ⌄, tool search, HD quality toggle, white Export button
+- 9:16 preview with yellow selection border, black bars + centre scene default; play row (play, sticker, 00:00/total, undo/redo)
+- Timeline: magenta audio waveform track with song name above video thumbnails, yellow trim handles on selected scene, white playhead, speaker icons
+- Bottom horizontal scroll toolbar (33 tools, all working, no dead buttons): Split, Volume, Speed (0.5–2x), Effects (petals/bokeh/sparkle), Delete, Adjust, Filters, Blocks (text block styles), Cutout, Voice enhance (EQ+compressor), Crop, Transform, Mirror, Overlay, Mask (circle/rounded/heart/diamond), Opacity, Replace scene, Copy/Paste, Duplicate, Slip, Extract audio (WAV download), Audio FX (echo/hall/bass/bright/telephone), Fade audio, Freeze, Reverse scene/order, Restyle grades, Green screen (chroma key colour + tolerance on overlay), Cut silences (auto-trim song), FX transitions (fade/slide/zoom/rise), Motion keyframes, Music, Media, Text
+- Visual tools render in preview and MP4 export; Audio FX / Voice enhance export via real-time render so they are included
+- Projects home: user's own projects only (Templates removed 2026-12-28); bottom nav Projects / Saved / Insights
+
 ## v7 — Projects home (Edits-style)
 - Dark Projects page first: "Projects ⌄" header, search, cloud status, backup download, peacock avatar
 - 9:16 project cards with real canvas thumbnail, "Now · size" meta; multiple projects in IndexedDB, autosaved from editor
-- Big white + new project; bottom pill nav: Projects / Saved / Templates / Insights (all working views)
-- Tap project opens v6 editor; "‹ Projects" returns; ⋯ rename / duplicate / save / delete
-- Watermark now TAMIL AI REELS
+- Big white + new project; tap project opens editor; ⋯ rename / duplicate / save / delete
+- Watermark TAMIL AI REELS
 
 ## v6 — Keyframe Motion
 - Motion tab: background-removed character/object layers (built-in boy, girl, heart, rose, sunflower, peacock feather, Saturn, bus, love letter, tree) + upload transparent PNG

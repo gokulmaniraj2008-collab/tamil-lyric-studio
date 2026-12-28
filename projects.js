@@ -26,15 +26,12 @@ async function render(){
  if(view==='projects'){
   body=(searchOpen?'<div class="psearch"><input id="pq" type="search" placeholder="Search projects" value="'+esc(query)+'"></div>':'')
    +'<div class="pgrid">'+list.map(card).join('')+'</div>'
-   +(list.length?'':'<p class="pnote">No projects yet. Tap + to create your first reel.</p>')
-   +'<h3 class="ph3">Templates</h3><div class="pgrid">'+TEMPLATES.map(tplCard).join('')+'</div>';
+   +(list.length?'':'<p class="pnote">No projects yet. Tap + to create your first reel.</p>');
  }else if(view==='saved'){
   const saved=list.filter(p=>p.saved),songs=(window.TLS?TLS.getSongs():[]),liked=new Set(window.TLS?TLS.getLiked():[]);
   body='<div class="pgrid">'+saved.map(card).join('')+'</div>'+(saved.length?'':'<p class="pnote">No saved projects. Use ⋯ on a project → Save.</p>')
    +'<h3 class="ph3">Saved songs</h3>'+songs.filter(s=>liked.has(s.id)).map(s=>'<div class="prow"><span>🎵</span><div><strong>'+esc(s.name)+'</strong><small>'+esc(s.genre)+'</small></div></div>').join('')
    +(liked.size?'':'<p class="pnote">Heart a song in the editor Music tab and it appears here.</p>');
- }else if(view==='templates'){
-  body='<div class="pgrid">'+TEMPLATES.map(tplCard).join('')+'</div><p class="pnote">Templates open as a new project with keyframe motion, black-bar layout and small-medium lyric text.</p>';
  }else{
   const totalDur=projects.reduce((n,p)=>n+(p.state?.clips||[]).reduce((a,c)=>a+c.b-c.a,0),0);
   let storage='—';try{const e=await navigator.storage.estimate();storage=(e.usage/1048576).toFixed(1)+' MB used'}catch(e){}
@@ -45,7 +42,7 @@ async function render(){
    +'<div class="pstat"><strong>'+storage+'</strong><span>Browser storage</span></div></div>'
    +'<p class="pnote">Last edited: '+(projects.length?ago(Math.max(...projects.map(p=>p.updated)))+' ago':'—')+'. Projects autosave in this browser.</p>';
  }
- const titles={projects:'Projects',saved:'Saved',templates:'Templates',insights:'Insights'};
+ const titles={projects:'Projects',saved:'Saved',insights:'Insights'};
  home.innerHTML='<div class="pwrap"><header class="ptop"><button class="ptitle" data-h="title">'+titles[view]+' '+icon('down')+'</button><div class="pspacer"></div>'
   +'<button class="picon" data-h="search" aria-label="Search">'+icon('search')+'</button>'
   +'<button class="picon" data-h="cloud" aria-label="Cloud save status">'+icon('cloud')+'</button>'
@@ -53,7 +50,7 @@ async function render(){
   +'<div class="pavatar" title="Tamil AI Reels">🦚</div></header>'
   +'<main class="pbody">'+body+'</main></div>'
   +'<button class="pfab" data-h="new" aria-label="New project">'+icon('plus')+'</button>'
-  +'<nav class="pnav">'+[['projects','grid','Projects'],['saved','mark','Saved'],['templates','clip','Templates'],['insights','chart','Insights']].map(([v,i,l])=>'<button data-h="view" data-id="'+v+'" class="'+(view===v?'on':'')+'" aria-label="'+l+'">'+icon(i)+'<span>'+l+'</span></button>').join('')+'</nav>';
+  +'<nav class="pnav">'+[['projects','grid','Projects'],['saved','mark','Saved'],['insights','chart','Insights']].map(([v,i,l])=>'<button data-h="view" data-id="'+v+'" class="'+(view===v?'on':'')+'" aria-label="'+l+'">'+icon(i)+'<span>'+l+'</span></button>').join('')+'</nav>';
  const q=document.getElementById('pq');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length);q.oninput=()=>{query=q.value;render()}}
 }
 function show(){home.hidden=false;render()}
