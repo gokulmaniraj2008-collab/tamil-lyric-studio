@@ -8,7 +8,7 @@
 const DEFAULT_URL='https://bgklyojukodfovlxityq.supabase.co';
 const KEY_STORE='tls_supabase_anon_key',URL_STORE='tls_supabase_url',MODE_STORE='tls_cloud_mode'; /* legacy manual-mode keys, cleaned on load */
 let directDown=false; /* /api said env not set: stop retrying this session */
-const CLIENT_VERSION='19.0';
+const CLIENT_VERSION='19.1';
 const versionHeaders=()=>({'X-TLS-Client-Version':CLIENT_VERSION});
 const SQL=[
 "-- Tamil Lyric Studio v11 — login + per-user cloud (run once in Supabase SQL Editor)",
@@ -233,6 +233,16 @@ async function test(){
  await res.json().catch(()=>[]);return true}
 async function list(){
  const res=await directReq('/api/projects',{method:'GET'});return res.json()}
+/* v19.1 direct deep-link pull: fresh row lookup by id, bypassing a
+   coalesced/stale sync (a sync started before the Muse project was
+   sent, or stuck behind media-cleanup retries, must not make
+   ?openProject=<id> report "not synced"). Returns project or null. */
+async function fetchProject(id){
+ const rows=await list();
+ const row=(rows||[]).find(r=>r.id===id&&!isTombstone(r));
+ if(!row)return null;
+ const p=rowToProject(row);p.cloudSyncedAt=Date.now();return p;
+}
 async function push(p){
  return directReq('/api/projects',{method:'POST',body:JSON.stringify(projectToRow(p))})}
 /* Delete everywhere + database (v11.7 row-first): HARD DELETE the
@@ -250,11 +260,15 @@ async function push(p){
    stale local copy via the cloudSyncedAt/lastSyncAt watermark. */
 async function removeMedia(mediaRefs){
  const failed=[];let deleted=0;
- /* v19 Muse direct API media is chunked (<path>.part0..N): expand
-    refs so project delete removes every chunk object too. */
+ /* v19 Muse direct API media is ALWAYS chunked (<path>.part0..N),
+    even parts=1 (api/muse.js stores every upload as .partN): expand
+    refs so project delete removes every chunk object too. v19.0 used
+    parts>1 here + in downloadMedia, so single-part direct media was
+    fetched/deleted at the plain path (404) = media missing. Legacy
+    studio uploads have no `parts` field and keep the plain path. */
  const expanded=[];
  for(const ref of mediaRefs||[]){
-  if(ref&&ref.path&&ref.parts>1)for(let i=0;i<ref.parts;i++)expanded.push({path:ref.path+'.part'+i});
+  if(ref&&ref.path&&(ref.parts>=1||ref.chunked))for(let i=0;i<(ref.parts||1);i++)expanded.push({path:ref.path+'.part'+i});
   else if(ref)expanded.push(ref);
  }
  for(const ref of expanded){
@@ -379,32 +393,55 @@ async function uploadMedia(p){
  }
  return refs;
 }
-/* Download media refs missing on this device. Returns count restored. */
+/* Download media refs missing on this device. Returns count restored.
+   v19.1: direct-API refs carry parts>=1 and objects live ONLY at
+   <path>.part0..N-1 (even a 1-part file) — v19.0 fetched the plain
+   path for parts=1, got 404 and silently skipped it, so a direct
+   project opened with almost all media missing (only the one
+   multi-part clip restored). Legacy refs (no parts) use plain path,
+   with a .part0 fallback if the plain object is absent (and the
+   reverse for parts=1) so either storage layout heals. */
+async function fetchMediaBlob(path){
+ const r=await fetch('/api/media?path='+encodeURIComponent(path),
+  {credentials:'same-origin',headers:versionHeaders()});
+ if(!r.ok)throw Object.assign(Error('media HTTP '+r.status),{status:r.status});
+ return r.blob();
+}
 async function downloadMedia(p,register){
  let restored=0;
  for(const ref of p.mediaRefs||[]){
+  if(!ref||!ref.id||!ref.path)continue;
   if(global.TLS&&TLS.hasMedia&&TLS.hasMedia(ref.id))continue;
   try{
    if(!configured())break;
-   /* v19 chunked Muse media: fetch parts in order, reassemble. */
    let blob;
-   if(ref.parts>1){
-    const chunks=[];
-    for(let i=0;i<ref.parts;i++){
-     const r=await fetch('/api/media?path='+encodeURIComponent(ref.path+'.part'+i),{credentials:'same-origin'});
-     if(!r.ok)throw Error('part '+i+' HTTP '+r.status);
-     chunks.push(await r.blob());
+   const parts=(ref.parts>=1||ref.chunked)?(ref.parts||1):0;
+   if(parts>=1){
+    try{
+     const chunks=[];
+     for(let i=0;i<parts;i++)chunks.push(await fetchMediaBlob(ref.path+'.part'+i));
+     blob=new Blob(chunks,{type:ref.mime||'application/octet-stream'});
+    }catch(e){
+     if(parts!==1||e.status!==404)throw e;
+     blob=await fetchMediaBlob(ref.path); /* plain-object layout fallback */
     }
-    blob=new Blob(chunks,{type:ref.mime||'application/octet-stream'});
    }else{
-    const res=await fetch('/api/media?path='+encodeURIComponent(ref.path),{credentials:'same-origin'});
-    if(!res.ok)continue;
-    blob=await res.blob();
+    try{blob=await fetchMediaBlob(ref.path)}
+    catch(e){
+     if(e.status!==404)throw e;
+     blob=await fetchMediaBlob(ref.path+'.part0'); /* chunked layout fallback */
+    }
    }
+   /* Never register a truncated/corrupt reassembly as the media. */
+   if(ref.bytes&&blob.size!==ref.bytes)
+    throw Error('media size mismatch '+blob.size+' != '+ref.bytes);
+   if(!blob.size)throw Error('media empty');
    const file=new File([blob],ref.fileName||ref.name||ref.id,{type:ref.mime||blob.type});
    const item={id:ref.id,type:ref.type,file,name:ref.name,duration:ref.duration,thumb:ref.thumb||''};
    if(register)await register(item);restored++;
-  }catch(e){}
+  }catch(e){
+   if(global.console)console.warn('TLSCloud media restore failed',ref.id,e&&e.message);
+  }
  }
  return restored;
 }
@@ -413,7 +450,7 @@ function missingMedia(p){
 }
 
 const api={DEFAULT_URL,SQL,loggedIn,isDirect,configured,
- projectToRow,rowToProject,mergeProjects,mediaIdsOf,isTombstone,test,list,push,remove,
+ projectToRow,rowToProject,mergeProjects,mediaIdsOf,isTombstone,test,list,fetchProject,push,remove,
  removeVerified,removeMedia,createQueue,uploadMedia,downloadMedia,missingMedia,CLIENT_VERSION};
 global.TLSCloud=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;

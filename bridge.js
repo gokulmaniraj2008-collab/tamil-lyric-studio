@@ -270,26 +270,32 @@ async function linkImport(){
  const inbox=q.get('bridgeInbox'),url=q.get('bridgeUrl'),packed=q.get('bridge');
  const openId=q.get('openProject');
  if(openId&&/^[A-Za-z0-9_-]{4,80}$/.test(openId)){
-  for(let i=0;i<120;i++){
-   if(window.TLS&&TLS.ready()&&window.__tlsOpenProjectById&&(!window.TLSAuth||TLSAuth.user))break;
+  /* v19.1: keep ?openProject= in the URL until the editor actually
+     opens (v19.0 stripped it first, so a failed/slow sync lost the
+     deep link and landed on Projects with no retry), and keep
+     waiting through a login instead of giving up after one toast. */
+  for(let i=0;i<300;i++){
+   if(window.TLS&&TLS.ready()&&window.__tlsOpenProjectById&&window.TLSAuth&&TLSAuth.user)break;
+   if(i===120&&window.TLSAuth&&!TLSAuth.user)toast('Login pannunga bro — Muse project apram automatic open aagum');
    await new Promise(r=>setTimeout(r,1000));
   }
-  if(window.TLSAuth&&!TLSAuth.user){toast('Login pannunga bro — Muse project apram automatic open aagum');return}
-  linkDone=true;history.replaceState(null,'',location.pathname);
+  if(!window.TLSAuth||!TLSAuth.user)return; /* link stays for post-login reload */
   try{
    toast('Muse direct project open pannuren 🎬');
    let ok=false;
    for(let i=0;i<6&&!ok;i++){ok=await window.__tlsOpenProjectById(openId);
     if(!ok)await new Promise(r=>setTimeout(r,3000));}
-   toast(ok?'Muse project ready 🎬':'⚠ Project innum sync aagala — Projects-la check pannunga');
-  }catch(e){toast('⚠ Muse project open failed: '+e.message)}
+   if(ok){linkDone=true;history.replaceState(null,'',location.pathname);
+    toast('Muse project ready 🎬')}
+   else toast('⚠ Project innum sync aagala — link reload panna marubadiyum try aagum');
+  }catch(e){toast('⚠ Muse project open failed: '+e.message+' — link reload panna retry aagum')}
   return;
  }
  if(!inbox&&!url&&!packed){linkDone=true;return}
  if(inbox&&!/^[A-Za-z0-9_-]{8,64}$/.test(inbox)){linkDone=true;toast('⚠ Bridge link invalid');return}
  /* wait for login + editor + projects (login required, no guest bypass) */
- for(let i=0;i<120;i++){
-  if(window.TLS&&TLS.ready()&&window.__tlsCreateFrom&&(!window.TLSAuth||TLSAuth.user))break;
+ for(let i=0;i<300;i++){
+  if(window.TLS&&TLS.ready()&&window.__tlsCreateFrom&&window.TLSAuth&&TLSAuth.user)break;
   await new Promise(r=>setTimeout(r,1000));
  }
  if(window.TLSAuth&&!TLSAuth.user){toast('Login pannunga bro — bridge project apram automatic create aagum');return}
@@ -314,5 +320,5 @@ async function linkImport(){
 }
 linkImport();
 
-window.TLSBridge={importBridge,exportBridge,openDialog,version:'19.0'};
+window.TLSBridge={importBridge,exportBridge,openDialog,version:'19.1'};
 })();

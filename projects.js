@@ -610,13 +610,40 @@ async function openProject(p){
  }
  const missing=window.TLSCloud?TLSCloud.missingMedia(p):[];
  TLS.loadState(p.state,p.liked||[],p.id);hide();
- if(missing.length)setTimeout(()=>TLS.toast('Some media is on your other device — re-import it here, or set up the studio-media bucket'),600);
+ if(missing.length)setTimeout(()=>TLS.toast('⚠ '+missing.length+' media file(s) could not restore from cloud — tap Sync now, then reopen'),600);
 }
 window.__tlsCreateFrom=state=>createFrom(state);
-/* v19 Muse direct API: ?openProject=<id> syncs cloud then opens it. */
+/* v19 Muse direct API: ?openProject=<id> syncs cloud then opens it.
+   v19.1: a plain syncCloud() was not enough — sync coalesces onto a
+   sync already in flight (started before Muse sent the project, or
+   queued behind slow media-cleanup retries), and that sync's list
+   can miss the new row, so the deep link landed on Projects and
+   never opened the editor. Now: local -> sync -> FRESH direct row
+   pull by id (TLSCloud.fetchProject) merged + persisted, then open.
+   An explicit deep link also un-marks a locally-deleted id (Muse
+   project ids are fresh UUIDs; the link is the user's intent). */
 window.__tlsOpenProjectById=async id=>{
- await syncCloud(true);
- const p=projects.find(x=>x.id===id);
+ if(deletedIds.has(id)){
+  deletedIds.delete(id);
+  try{localStorage.setItem('tls_deleted_ids',JSON.stringify([...deletedIds].slice(-200)))}catch(e){}
+  setDeleteQueue(deleteQueue().filter(e=>(typeof e==='string'?e:e.id)!==id));
+ }
+ try{await Promise.race([localReady,new Promise(r=>setTimeout(r,5000))])}catch(e){}
+ let p=projects.find(x=>x.id===id);
+ if(!p){await syncCloud(true);p=projects.find(x=>x.id===id)}
+ if(!p&&window.TLSCloud&&TLSCloud.configured()&&TLSCloud.fetchProject){
+  try{
+   const fresh=await TLSCloud.fetchProject(id);
+   if(fresh){
+    await enqueue(async()=>{
+     const cur=projects.find(x=>x.id===id);
+     if(!cur){projects.push(fresh);await put(fresh)}
+     else if((fresh.updated||0)>=(cur.updated||0)){Object.assign(cur,fresh);await put(cur)}
+    });
+    p=projects.find(x=>x.id===id);
+   }
+  }catch(e){if(window.console)console.warn('openProject direct pull failed',e&&e.message)}
+ }
  if(!p)return false;
  await openProject(p);return true;
 };
