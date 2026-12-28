@@ -130,6 +130,13 @@ Built on the user-provided Isai Studio source base, rebranded and Tamil-first:
 
 Deploy: push to GitHub `main` → Vercel auto-deploys.
 
+## v18 — Direct Muse connection (link import, no manual select)
+- Setup (once): nothing for the user — login stays the same secure studio login; the link carries no credentials and import waits until signed in.
+- Muse side: `bridge_pack.py` makes the pack → `bridge_direct.py <packdir>` writes `bridge-inbox/<packId>/` (bridge.json + media as `.b64` UTF-8 text, because the GitHub connector pushes UTF-8 only) → push those paths direct via GitHub connector `push-files` (no browser upload) → Vercel deploys → send ONE link `https://tamil-lyric-studio.vercel.app/?bridgeInbox=<packId>`.
+- User side: tap link → login if asked → pack auto-imports (01 song, 02 clips, 03 caps+cursive lyric-rise, comment end), cloud save as usual. No file select, no paste. Same packId imports once per device (dedupe in localStorage). Relative media in `?bridgeUrl=` JSON also resolves against the JSON folder.
+- Honest limits: pack media sits in the public repo until Muse deletes `bridge-inbox/<packId>/` after import — original/Pexels media intended for publishing only, unguessable packId. Manual FULL pack select remains as fallback. Client 18.0.
+- Deploy: replace `bridge.js`, `index.html`, `cloud.js`, `README.md`, add `bridge_direct.py` + `bridge-inbox/<packId>/*` -> GitHub -> Vercel. No SQL/API change.
+
 ## v15 — Full merge (script ⇄ studio, real media, no placeholders)
 - `bridge_pack.py spec.json outdir`: script method (fresh Pexels clips + original song + Whisper timings) trims exact media fast → pack folder `bridge.json + song.mp3 + clip-01.mp4…`.
 - Studio ⇄ Bridge → Import FULL pack: select ALL pack files together; clips/song matched by filename, loaded parallel, strict mode stops if any real media missing (no placeholder). URL media also parallel + strict.

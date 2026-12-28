@@ -1,10 +1,14 @@
 'use strict';
-/* v17 Muse ⇄ Studio bridge. Muse script sends one JSON (file, ?bridgeUrl=,
-   or ?bridge=base64url) -> studio auto-creates a new cloud project with
-   song/clips/lyric titles/objects/comment-end on the timeline tracks.
-   Export: current project -> same JSON for Muse script. Login still required:
-   link import waits until signed in. No inbuilt media; URLs are user/Muse
-   supplied free/original media only. */
+/* v18 Muse ⇄ Studio DIRECT bridge. Muse pushes a pack to the repo
+   (bridge-inbox/<packId>/bridge.json + media, media as .b64 text so the
+   GitHub connector can push it) and sends ONE link:
+   ?bridgeInbox=<packId> -> after login the studio auto-imports the pack
+   (song/clips/lyrics/comment-end) with NO manual file select.
+   Also: ?bridgeUrl=<https json> (relative media resolved vs the JSON),
+   ?bridge=<base64url>, manual FULL pack select (fallback), paste JSON.
+   Login still required: link import waits until signed in, no guest
+   bypass, link carries no credentials. Same packId imports once per
+   device (dedupe). Export: current project -> JSON for Muse script. */
 (function(){
 const $=q=>document.querySelector(q);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -18,14 +22,24 @@ function extOf(url,type){
  if(m)return m[1].toLowerCase();
  return {'audio/mpeg':'mp3','audio/wav':'wav','audio/mp4':'m4a','audio/ogg':'ogg','video/mp4':'mp4','video/webm':'webm','image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[String(type||'').split(';')[0]]||'bin';
 }
+const MIME={mp3:'audio/mpeg',wav:'audio/wav',m4a:'audio/mp4',ogg:'audio/ogg',mp4:'video/mp4',webm:'video/webm',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'};
 async function fetchFile(url,name){
  if(!/^https?:\/\//i.test(url||''))throw Error('only http(s) media URLs');
- const r=await fetch(url,{mode:'cors'});
+ const r=await fetch(url,{mode:'cors',cache:'no-store'});
  if(!r.ok)throw Error('HTTP '+r.status);
  const len=num(r.headers.get('content-length'));
- if(len>90*1024*1024)throw Error('file too large for browser import');
- const blob=await r.blob();
+ if(len>120*1024*1024)throw Error('file too large for browser import');
  const base=String(name||'bridge-media').replace(/[^\w\- ]+/g,'').trim()||'bridge-media';
+ /* Direct packs store media as <file>.b64 text (GitHub connector pushes
+    UTF-8 only): decode back to the real binary file here. */
+ if(/\.b64(\?|$)/i.test(url)){
+  const ext=extOf(url.replace(/\.b64(\?|$)/i,'$1'),'');
+  const text=(await r.text()).replace(/\s+/g,'');
+  const bin=atob(text),bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  return new File([bytes],base+'.'+ext,{type:MIME[ext]||'application/octet-stream'});
+ }
+ const blob=await r.blob();
  return new File([blob],base+'.'+extOf(url,blob.type),{type:blob.type||'application/octet-stream'});
 }
 function solidFile(name,color,label){
@@ -50,7 +64,8 @@ function normLines(d){
  }).filter(l=>l.text&&l.b>l.a).sort((x,y)=>x.a-y.a);
 }
 
-async function importBridge(d,source,localFiles){
+async function importBridge(d,source,localFiles,opts){
+ const baseUrl=(opts&&opts.baseUrl)||'';
  const local=new Map((localFiles||[]).map(f=>[f.name.toLowerCase(),f]));
  const strict=d.strict!==false&&d.allowPlaceholders!==true;
  if(busy)throw Error('Bridge import already running');
@@ -78,6 +93,10 @@ async function importBridge(d,source,localFiles){
   const getMedia=async(spec,label)=>{
    const fileName=String(spec.file||spec.fileName||'').split('/').pop().toLowerCase();
    if(fileName&&local.has(fileName))return register(local.get(fileName));
+   /* Direct link: relative url/file resolves against the pack folder,
+      so Muse packs need no absolute URLs and no manual select. */
+   const rel=spec.url||spec.file||spec.fileName;
+   if(rel&&baseUrl)return register(await fetchFile(new URL(rel,baseUrl).href,spec.name||label));
    if(spec.url)return register(await fetchFile(spec.url,spec.name||label));
    throw Error(label+': no file/url (placeholder blocked)');
   };
@@ -189,7 +208,7 @@ function openDialog(){
   root=document.createElement('div');root.id='bridgeRoot';
   root.innerHTML=`<div class="bridgeScrim"></div><div class="bridgeSheet" role="dialog" aria-modal="true" aria-label="Muse bridge">
    <div class="bridgeGrab"></div><h2>⇄ Muse Bridge</h2>
-   <p class="bridgeNote">FULL MERGE: bridge.json + song + clips ellame onna select pannunga — real media timeline-la automatic set aagum, placeholder illa.</p>
+   <p class="bridgeNote">DIRECT: Muse link tap panna login apram pack automatic import aagum — file select vendaam. Manual FULL pack fallback keela irukku.</p>
    <label class="bridgeBtn primary">📥 Import FULL pack (JSON + song + clips)<input type="file" id="bridgeFile" accept=".json,application/json,video/*,audio/*,image/*" multiple hidden></label>
    <textarea id="bridgePaste" rows="5" placeholder='Paste bridge JSON here… {"schema":"tls-bridge/1","name":"…","song":{"url":"…"},"clips":[…],"lyrics":[…]}'></textarea>
    <button class="bridgeBtn" id="bridgePasteBtn">Paste JSON-la project create pannu</button>
@@ -237,12 +256,17 @@ function injectButtons(){
 new MutationObserver(()=>injectButtons()).observe(document.body,{childList:true,subtree:true});
 injectButtons();
 
-/* ---------- Link import: ?bridgeUrl=<json url> or ?bridge=<base64url> ---------- */
+/* ---------- Direct link import ----------
+   ?bridgeInbox=<packId>  Muse pack in repo bridge-inbox/<packId>/
+   ?bridgeUrl=<json url>  any https bridge JSON (relative media ok)
+   ?bridge=<base64url>    inline JSON
+   Login required first; same packId imports once per device. */
 async function linkImport(){
  if(linkDone)return;
  const q=new URLSearchParams(location.search);
- const url=q.get('bridgeUrl'),packed=q.get('bridge');
- if(!url&&!packed){linkDone=true;return}
+ const inbox=q.get('bridgeInbox'),url=q.get('bridgeUrl'),packed=q.get('bridge');
+ if(!inbox&&!url&&!packed){linkDone=true;return}
+ if(inbox&&!/^[A-Za-z0-9_-]{8,64}$/.test(inbox)){linkDone=true;toast('⚠ Bridge link invalid');return}
  /* wait for login + editor + projects (login required, no guest bypass) */
  for(let i=0;i<120;i++){
   if(window.TLS&&TLS.ready()&&window.__tlsCreateFrom&&(!window.TLSAuth||TLSAuth.user))break;
@@ -250,16 +274,25 @@ async function linkImport(){
  }
  if(window.TLSAuth&&!TLSAuth.user){toast('Login pannunga bro — bridge project apram automatic create aagum');return}
  try{
-  let data;
-  if(url){const r=await fetch(url,{mode:'cors'});if(!r.ok)throw Error('bridgeUrl HTTP '+r.status);data=await r.json()}
+  let data,baseUrl='';
+  if(inbox){baseUrl=new URL('bridge-inbox/'+inbox+'/',location.href).href;
+   toast('Muse direct connect… pack import pannuren 🎬');
+   const r=await fetch(baseUrl+'bridge.json',{cache:'no-store'});
+   if(!r.ok)throw Error('pack HTTP '+r.status+' (deploy innum varala?)');data=await r.json()}
+  else if(url){baseUrl=new URL('.',url).href;
+   const r=await fetch(url,{mode:'cors',cache:'no-store'});if(!r.ok)throw Error('bridgeUrl HTTP '+r.status);data=await r.json()}
   else{const b64=packed.replace(/-/g,'+').replace(/_/g,'/');
    data=JSON.parse(decodeURIComponent(escape(atob(b64))))}
+  const packId=String(data.packId||inbox||'');
+  let seen=[];try{seen=JSON.parse(localStorage.getItem('tls_bridge_imported')||'[]')}catch(e){}
   linkDone=true;
-  await importBridge(data,'link');
   history.replaceState(null,'',location.pathname);
+  if(packId&&seen.includes(packId)){toast('Indha pack already import aachu bro ✅');return}
+  await importBridge(data,inbox?'direct-link':'link',null,{baseUrl});
+  if(packId){seen.push(packId);try{localStorage.setItem('tls_bridge_imported',JSON.stringify(seen.slice(-50)))}catch(e){}}
  }catch(e){linkDone=true;toast('⚠ Bridge link import failed: '+e.message)}
 }
 linkImport();
 
-window.TLSBridge={importBridge,exportBridge,openDialog,version:'17.0'};
+window.TLSBridge={importBridge,exportBridge,openDialog,version:'18.0'};
 })();
