@@ -96,8 +96,8 @@ function ensureV6(){state.layout=state.layout||'band';
  state.transition=state.transition||'fade';state.audioFx=state.audioFx||'none';state.voiceEnhance=!!state.voiceEnhance;state.hd=state.hd||1080;
  for(const c of state.clips){c.speed=c.speed||1;c.opacity=c.opacity??100;c.mirror=!!c.mirror;c.mask=c.mask||'none';c.tx=c.tx||0;c.ty=c.ty||0;c.freeze=!!c.freeze;c.reverse=!!c.reverse;c.slip=c.slip||0}
  for(const t of state.titles){if(!t.kf)t.kf=makeKf('rise');ensureKfPoints(t.kf);t.subColor=t.subColor||'#ffd60a';if(t.style==='Viva')t.style='MyStyle';if(t.size>40&&t.style!=='MyStyle')t.size=34}
- for(const o of state.objects){if(!o.kf)o.kf=makeKf('float');ensureKfPoints(o.kf)}}
-function initial(){return {name:'Untitled Reel',clips:[],ratio:'9:16',music:null,offset:0,delay:0,level:80,ambient:85,fadeIn:0.3,fadeOut:1,repeat:false,titles:[],layout:'band',objects:[],look:'Original',intensity:100,brightness:100,contrast:100,saturation:100,transition:'fade',audioFx:'none',voiceEnhance:false,hd:1080}}
+ for(const o of state.objects){if(!o.kf)o.kf=makeKf('float');ensureKfPoints(o.kf)}state.lyrics=state.lyrics||{text:'',lines:[],method:''}}
+function initial(){return {name:'Untitled Reel',clips:[],ratio:'9:16',music:null,offset:0,delay:0,level:80,ambient:85,fadeIn:0.3,fadeOut:1,repeat:false,titles:[],layout:'band',objects:[],lyrics:{text:'',lines:[],method:''},look:'Original',intensity:100,brightness:100,contrast:100,saturation:100,transition:'fade',audioFx:'none',voiceEnhance:false,hd:1080}}
 let state=initial(),pos=0,selected=undefined,kind='clip',titleId='',objectId='',tab='Media',sub='Imported',query='',liked=new Set();
 let past=[],future=[],db,saveTimer,persistError=false,hasLoaded=false,importing=false;
 /* Editor↔project binding (v11.5): id of the project this editor state
@@ -390,7 +390,7 @@ function readTime(follow=false){
  const d=duration(),p=d?pos/d:0;
  dom('elapsed').textContent=tc(pos);dom('duration').textContent=tc(d);
  const head=dom('playhead');head.style.left='calc('+(100*p)+'% - 1px)';head.setAttribute('aria-valuenow',pos.toFixed(2));head.setAttribute('aria-valuemax',d);
- const x=dom('strip').clientWidth*p;
+ highlightLyric();const x=dom('strip').clientWidth*p;
  if(follow&&(x>scroller.scrollLeft+scroller.clientWidth-8||x<scroller.scrollLeft))scroller.scrollLeft=Math.max(0,x-scroller.clientWidth*.2);
 }
 
@@ -455,15 +455,80 @@ function clipSettings(){
  (!isPhoto?ambientSettings():'')
 }
 function textSettings(){
- const t=currentTitle();if(!t)return '<div class="empty">'+I('text')+'<h3>Add a title or caption</h3><p>Enter text in English, Tamil or another language.</p>'+action('addtext','Add text','plus','button primary')+'</div>';
- return '<div class="group"><label class="field"><span>Text</span><textarea id="captionEdit" maxlength="150" placeholder="Type here…">'+clean(t.text)+'</textarea></label><label class="field"><span>Script sub-line</span><input type="text" id="captionSub" maxlength="120" placeholder="cursive sub-line" value="'+clean(t.sub||'')+'"></label>'+
+ const t=currentTitle();if(!t)return lyricPanel()+ '<div class="empty">'+I('text')+'<h3>Add a title or caption</h3><p>Enter text in English, Tamil or another language.</p>'+action('addtext','Add text','plus','button primary')+'</div>';
+ return lyricPanel()+'<div class="group"><label class="field"><span>Text</span><textarea id="captionEdit" maxlength="150" placeholder="Type here…">'+clean(t.text)+'</textarea></label><label class="field"><span>Script sub-line</span><input type="text" id="captionSub" maxlength="120" placeholder="cursive sub-line" value="'+clean(t.sub||'')+'"></label>'+
  '<div class="colors">'+['#ffffff','#ffde7c','#ff638e','#9ceac5','#8ec6ff','#121217'].map(h=>'<button title="'+h+'" data-act="color" data-id="'+h+'" class="swatch '+(t.color===h?'sel':'')+'" style="background:'+h+'"></button>').join('')+'</div>'+
  '<div class="actions">'+['MyStyle','Lyric','Bold','Box','Serif','Block','Pill','Outline'].map(f=>action('textstyle',f==='MyStyle'?'★ My Style':f,'','button '+(t.style===f?'selected':''),f)).join('')+'</div>'
  +'<div class="row"><span class="small">Script colour</span><div class="colors">'+['#ffd60a','#ff2e4d','#e600c8','#ffffff'].map(h=>'<button title="'+h+'" data-act="subcolor" data-id="'+h+'" class="swatch '+((t.subColor||'#ffd60a')===h?'sel':'')+'" style="background:'+h+'"></button>').join('')+'</div></div>'+
  slider('Size (small–medium)','size',16,40,Math.min(t.size,40),1,'','title')+slider('Vertical position','y',6,93,t.y,1,'%','title')+'<strong class="heading">Text keyframes</strong>'+kfButtons('textkf',t.kf?.preset||'rise')+easeButtons('textease',t.kf?.ease||'ease')+'</div><div class="group"><div class="pair">'+numInput('Start (s)','a',t.a,0,t.b-.1,'title')+numInput('End (s)','b',t.b,t.a+.1,duration(),'title')+'</div>'+
  '<div class="actions">'+action('addtext','Add text','plus')+action('removeText','Remove','trash')+'</div></div>'
 }
-function textList(){return '<div class="pad">'+action('addtext','Add text','plus','button primary')+'<div class="songlist">'+state.titles.map(t=>'<div class="song '+(currentTitle()===t?'chosenRow':'')+'">'+I('text')+'<button class="info" data-act="title" data-id="'+t.id+'"><strong>'+clean(t.text||'Untitled text')+'</strong><small>'+tc(t.a,true)+' – '+tc(t.b,true)+'</small></button>'+btn('delTitle','trash','Remove title','',t.id)+'</div>').join('')+'</div></div>'}
+
+/* ===== v13 auto lyric timing ===== */
+let syncStatus='';
+function lyricPanel(){
+ const L=state.lyrics||{text:'',lines:[]};
+ return '<div class="group"><strong class="heading">🎧 Auto lyric timing</strong>'
+ +'<p class="note">Paste lyrics, one line per row. Song-la line eppo paadudho, andha time-la image + text change aagum. Plain white background first, overlay one by one.</p>'
+ +'<label class="field"><span>Lyrics (one line per row)</span><textarea id="lyricsText" rows="6" placeholder="Mazhai nila neeye&#10;Un sirippu podhum&#10;...">'+clean(L.text||'')+'</textarea></label>'
+ +'<div class="actions">'+action('autosync','Auto sync ✓','','button primary')+action('whispersync','Whisper (online)','','button')+'</div>'
+ +'<p class="note" id="syncStatus">'+clean(syncStatus||(L.method?('Last sync: '+L.method+' · phrase timing, play panni check pannunga.'):'Offline energy sync default. Whisper online, first time large download.'))+'</p>'
+ +(L.lines?.length?'<div class="songlist" id="lyricLines">'+L.lines.map((l,i)=>'<div class="song lyricLine" data-line="'+i+'"><button class="info" data-act="lyricseek" data-id="'+i+'"><strong>'+clean(l.text)+'</strong><small>'+tc(l.a,true)+' – '+tc(l.b,true)+'</small></button><button class="mini" data-act="lyricnudge" data-id="'+i+':-0.1" title="Start -0.1s">−</button><button class="mini" data-act="lyricnudge" data-id="'+i+':0.1" title="Start +0.1s">+</button></div>').join('')+'</div>':'')
+ +'</div>';
+}
+async function runAutoSync(useWhisper){
+ const text=dom('lyricsText')?.value||state.lyrics?.text||'';
+ const lines=TLSAutoSync.parseLines(text);
+ if(!lines.length){toast('Lyrics paste pannunga, one line per row.');return}
+ if(!state.music){toast('First song upload/select pannunga (Music).');return}
+ syncStatus='Song listen pannuren…';panels();
+ try{
+  const buf=await decode(state.music);
+  const chans=[];for(let i=0;i<buf.numberOfChannels;i++)chans.push(buf.getChannelData(i));
+  let result;
+  if(useWhisper){try{result=await TLSAutoSync.alignWhisper(buf,lines,m=>{syncStatus=m;const el=dom('syncStatus');if(el)el.textContent=m})}
+   catch(e){result=TLSAutoSync.alignEnergy(chans,buf.sampleRate,lines);result.note='Whisper fail ('+e.message+') — energy sync used. '+result.note}}
+  else result=TLSAutoSync.alignEnergy(chans,buf.sampleRate,lines);
+  /* offset/delay: timeline time = delay + (songTime-offset) */
+  const timed=result.lines.map(l=>({text:l.text,
+   a:Math.max(0,state.delay+l.a-state.offset),b:Math.max(0,state.delay+l.b-state.offset)}));
+  commit(()=>{
+   state.lyrics={text,lines:timed,method:result.method};
+   /* scenes: 1 clip -> split per line; N clips == lines -> retime each */
+   if(state.clips.length===1&&timed.length>1){
+    const base=state.clips[0],a=assets.get(base.src);
+    state.clips=timed.map((l,i)=>({...copy(base),id:uid(),a:0,b:Math.max(.2,i===0?l.b:l.b-l.a)}));
+   }else if(state.clips.length===timed.length){
+    state.clips.forEach((c,i)=>{const span=Math.max(.2,i===0?timed[i].b:timed[i].b-timed[i].a);
+     if(assets.get(c.src)?.type==='image'){c.a=0;c.b=span}else c.b=c.a+span*(c.speed||1)});
+   }
+   /* titles per line, MyStyle small-medium */
+   state.titles=timed.map(l=>({id:uid(),a:l.a,b:l.b,text:l.text.toUpperCase(),sub:'',subColor:'#ffd60a',
+    color:'#ffffff',style:'MyStyle',size:30,y:67,kf:makeKf('rise')}));
+   /* objects one by one per line, in order */
+   (state.objects||[]).forEach((o,i)=>{const l=timed[i%timed.length];o.a=l.a;o.b=l.b});
+   titleId=state.titles[0]?.id;kind='text';tab='Text';pos=timed[0]?.a||0;
+  });
+  syncStatus=result.method+' sync ✓ '+timed.length+' lines. '+result.note;
+  toast('Auto sync ✓ '+timed.length+' lines timed. Play panni check pannunga.');
+ }catch(e){syncStatus='Sync fail: '+e.message;toast('Auto sync fail — song file check pannunga.')}
+ panels();
+}
+function lyricNudge(id){
+ const [i,d]=String(id).split(':');const idx=+i,delta=+d,L=state.lyrics?.lines;if(!L?.[idx])return;
+ commit(()=>{const l=L[idx];l.a=clamp(+(l.a+delta).toFixed(2),idx?L[idx-1].a+.2:0,l.b-.3);
+  if(idx>0)L[idx-1].b=l.a;
+  const t=state.titles[idx];if(t){t.a=l.a;if(state.titles[idx-1])state.titles[idx-1].b=l.a}
+  const o=(state.objects||[])[idx];if(o)o.a=l.a;
+  pos=l.a});
+}
+function highlightLyric(){
+ const host=dom('lyricLines');if(!host)return;
+ const L=state.lyrics?.lines||[];
+ [...host.children].forEach((el,i)=>el.classList.toggle('chosenRow',!!L[i]&&pos>=L[i].a&&pos<L[i].b));
+}
+
+function textList(){return lyricPanel()+'<div class="pad">'+action('addtext','Add text','plus','button primary')+'<div class="songlist">'+state.titles.map(t=>'<div class="song '+(currentTitle()===t?'chosenRow':'')+'">'+I('text')+'<button class="info" data-act="title" data-id="'+t.id+'"><strong>'+clean(t.text||'Untitled text')+'</strong><small>'+tc(t.a,true)+' – '+tc(t.b,true)+'</small></button>'+btn('delTitle','trash','Remove title','',t.id)+'</div>').join('')+'</div></div>'}
 function lookPanel(){
  return '<div class="pad"><div class="cardGrid">'+Object.keys(filters).map(f=>'<button class="tone '+(state.look===f?'selected':'')+'" data-act="preset" data-id="'+f+'"><div class="toneArt" style="filter:'+filters[f](1)+'"></div>'+f+'</button>').join('')+'</div></div>'+(compact.matches?adjustments():'')
 }
@@ -827,6 +892,7 @@ function owner(o){if(o==='clipadj'){const c=currentClip();if(c&&!c.adj)c.adj={b:
 let changing;
 document.addEventListener('input',e=>{
  const x=e.target;
+ if(x.id==='lyricsText'){state.lyrics=state.lyrics||{lines:[]};state.lyrics.text=x.value;saveSoon();return}
  if(x.id==='songSearch'){query=x.value;fillMusicList();return}
  if(x.id==='zoom'){zoomTimeline(+x.value);return}
  if(x.id==='captionEdit'||x.id==='captionSub'){
@@ -1113,6 +1179,10 @@ function initAction(a,id){
  case 'fitclip':if(currentClip())commit(()=>currentClip().fit=id);break;
  case 'title':titleId=id;moveTo(currentTitle().a);kind='text';panels();timeline();break;
  case 'addtext':addTitle();break;
+ case 'autosync':runAutoSync(false);break;
+ case 'whispersync':runAutoSync(true);break;
+ case 'lyricnudge':lyricNudge(id);break;
+ case 'lyricseek':{const l=state.lyrics?.lines?.[+id];if(l)moveTo(l.a);break}
  case 'texttab':openTab('Text');break;
   case 'motiontab':openTab('Motion');break;
  case 'subcolor':commit(()=>{currentTitle().subColor=id;pos=clamp(pos,currentTitle().a,Math.max(currentTitle().a,currentTitle().b-.01))});break;

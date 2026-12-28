@@ -4,6 +4,14 @@ Free Tamil lyric video editor — mobile + desktop responsive.
 Live: https://tamil-lyric-studio.vercel.app
 Repo: https://github.com/gokulmaniraj2008-collab/tamil-lyric-studio
 
+## v13 — Auto lyric timing (browser, free)
+- User pattern: plain white background first, overlay image per lyric line; line completes -> next lyric -> image changes. Text panel: paste lyrics (one line per row) + uploaded song -> **Auto sync**.
+- Default offline (`autosync.js`, WebAudio decode, no server/credits): frame-energy/onset segmentation finds sung phrases/breath gaps; boundaries snap to lowest-energy point near position expected from line lengths. Honest label: phrase timing, not word-perfect — play to check, per-line nudge −/+ 0.1s, current line highlights during preview, tap line to seek.
+- Apply: titles per line (★ My Style, small-medium), objects retimed one-by-one per line in order, 1 base clip (white bg) split into per-line scenes / N clips retimed per line. Song offset/delay respected.
+- Optional **Whisper (online)** button: lazy-loads whisper-tiny via CDN (large first download), maps word timestamps to pasted lines; any failure/offline falls back to energy sync with honest status. Clean studio/offline unaffected.
+- Tested on Mazhai Nila Neeye MP3 (50.41s) + 8 simulated lines: monotonic timings 0.72–50.07s, all within duration. Client 13.0.
+- Deploy: replace `autosync.js` (new), `studio.js`, `index.html`, `cloud.js`, `README.md`. No SQL/API change.
+
 ## v12 — Background remove (Flow white-bg character/object → transparent cutout)
 - User idea: generate character / sun / moon / nature / animal / object on a plain **white background** in Google Flow, upload to the studio, 1 tap background remove, keyframe rise in the black-bar centre band — the method many lyric reels use (separate characters + objects, no background, keyframes).
 - Free in-browser (`bgremove.js`, no server/credits/inbuilt material): flood-fill from the image edges through near-white/light low-saturation pixels only, so enclosed white parts (saree/dress/moon face) survive; border colour is sampled (median) so near-white gradients + soft shadows remove too. Tolerance (0–100, default 34) + feather (0–8px, default 2) sliders with before/after checkerboard preview, removed-% readout, soft alpha edge + white-fringe decontamination (no halo on dark scenes), transparent-border trim, applied as a transparent PNG object layer with ★ My Style Rise preset.
