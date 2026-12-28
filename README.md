@@ -4,6 +4,13 @@ Free Tamil lyric video editor — mobile + desktop responsive.
 Live: https://tamil-lyric-studio.vercel.app
 Repo: https://github.com/gokulmaniraj2008-collab/tamil-lyric-studio
 
+## v8.1 — Projects page UI/UX polish
+- Bottom-sheet project menu (Rename with inline input, Duplicate, Save, Delete in red with confirm sheet) — no browser prompt/confirm dialogs
+- Clean 2-column mobile grid (3–4 desktop), 9:16 cards, name + "time · size" meta, visible ⋯ button, saved badge
+- Search collapsed behind icon, expands smoothly, close clears; empty/no-results states with actions; loading skeletons
+- Sticky header, bottom nav Projects / Saved / Insights (no Templates), + button clear of cards, tap feedback + transitions
+- Seeded project renamed "Nee Adhikaalai" (old "– Lyric Template" suffix migrated automatically)
+
 ## v8 — Edits-style editor UI + full tool toolbar
 - Editor like Edits screenshots: ✕ back to Projects, project name ⌄, tool search, HD quality toggle, white Export button
 - 9:16 preview with yellow selection border, black bars + centre scene default; play row (play, sticker, 00:00/total, undo/redo)
