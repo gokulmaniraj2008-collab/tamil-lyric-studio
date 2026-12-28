@@ -4,6 +4,14 @@ Free Tamil lyric video editor — mobile + desktop responsive.
 Live: https://tamil-lyric-studio.vercel.app
 Repo: https://github.com/gokulmaniraj2008-collab/tamil-lyric-studio
 
+## v6 — Keyframe Motion
+- Motion tab: background-removed character/object layers (built-in boy, girl, heart, rose, sunflower, peacock feather, Saturn, bus, love letter, tree) + upload transparent PNG
+- Keyframes per object and per lyric text: start → mid → end position X/Y, scale, rotation, opacity; easing (linear/ease/in/out/bounce); presets Slide In/Right, Zoom, Float, Pulse, Rotate, Drift, Rise; start/end sliders to fine-tune
+- Layout toggle: black bars + centre scene (default) or full screen
+- Small–medium lyric text default (max ~60% frame width)
+- Preview animates live; MP4 export renders movement frame-by-frame (verified locally: 1080p MP4, no page errors)
+- v5 projects migrate automatically (IndexedDB v5 → v6)
+
 ## v5
 Built on the user-provided Isai Studio source base, rebranded and Tamil-first:
 - Real editor: Media / Music / Edit / Text / Looks / Mix, timeline, inspector, undo/redo, autosave (IndexedDB)
@@ -15,6 +23,7 @@ Built on the user-provided Isai Studio source base, rebranded and Tamil-first:
 
 ## Files
 - `index.html`, `studio.css`, `studio.js` — editor UI/logic
+- `stickers.js` — built-in transparent cutout stickers (embedded)
 - `mp4.js` — MP4 writer/composer, `source.js` — local MP4 indexer
 - No build step, no media folder needed (generated scenes/tracks, inline logo)
 - Supabase (optional later): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` env placeholders only, no keys in code

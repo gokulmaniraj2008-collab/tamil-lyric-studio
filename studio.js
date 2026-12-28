@@ -56,8 +56,41 @@ let songs=[
 const assets=new Map(),buffers=new Map(),pending=new Map();
 const getSong=id=>songs.find(s=>s.id===id);
 const cut=(src,a,b)=>({id:uid(),src,a,b,fit:'fill',zoom:100});
-function initial(){return {name:'Nee Adhikaalai – Lyric Template',clips:LYRIC_LINES.map((_,i)=>cut('demo',i*SCENE,(i+1)*SCENE)),ratio:'9:16',music:'adhikaalai',offset:0,delay:0,level:80,ambient:0,fadeIn:0.3,fadeOut:1,repeat:false,titles:LYRIC_LINES.map(([text,sub],i)=>({id:uid(),a:i*SCENE,b:(i+1)*SCENE,text,sub,color:'#ffffff',style:'Lyric',size:44,y:50})),look:'Original',intensity:100,brightness:100,contrast:100,saturation:100}}
-let state=initial(),pos=0,selected=state.clips[0].id,kind='song',titleId='',tab='Music',sub='All tracks',query='',liked=new Set();
+const KF_PRESETS={
+ none:{label:'None',from:{x:0,y:0,s:100,r:0,o:100},end:{x:0,y:0,s:100,r:0,o:100}},
+ slide:{label:'Slide In',from:{x:-45,y:0,s:100,r:0,o:0},mid:{x:0,y:0,s:100,r:0,o:100},end:{x:6,y:0,s:100,r:0,o:100}},
+ slider:{label:'Slide Right',from:{x:45,y:0,s:100,r:0,o:0},mid:{x:0,y:0,s:100,r:0,o:100},end:{x:-6,y:0,s:100,r:0,o:100}},
+ zoom:{label:'Zoom',from:{x:0,y:0,s:55,r:0,o:0},mid:{x:0,y:0,s:100,r:0,o:100},end:{x:0,y:0,s:112,r:0,o:100}},
+ float:{label:'Float',from:{x:0,y:4,s:100,r:-2,o:100},mid:{x:0,y:-4,s:100,r:2,o:100},end:{x:0,y:4,s:100,r:-2,o:100}},
+ pulse:{label:'Pulse',from:{x:0,y:0,s:88,r:0,o:100},mid:{x:0,y:0,s:112,r:0,o:100},end:{x:0,y:0,s:92,r:0,o:100}},
+ rotate:{label:'Rotate',from:{x:0,y:0,s:100,r:-14,o:0},mid:{x:0,y:0,s:100,r:0,o:100},end:{x:0,y:0,s:100,r:10,o:100}},
+ drift:{label:'Drift',from:{x:-16,y:3,s:100,r:0,o:100},mid:{x:0,y:-3,s:104,r:0,o:100},end:{x:16,y:3,s:100,r:0,o:100}},
+ rise:{label:'Rise',from:{x:0,y:18,s:96,r:0,o:0},mid:{x:0,y:0,s:100,r:0,o:100},end:{x:0,y:-6,s:100,r:0,o:100}}};
+const EASES={linear:t=>t,ease:t=>t*t*(3-2*t),in:t=>t*t,out:t=>1-(1-t)*(1-t),bounce:t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2};
+function makeKf(preset='float',ease='ease'){const p=KF_PRESETS[preset]||KF_PRESETS.float;return {preset,ease,from:{...p.from},mid:p.mid?{...p.mid}:null,end:{...p.end}}}
+function kfAt(kf,a,b,now){
+ if(!kf||kf.preset==='none'&&!kf.from)return {x:0,y:0,s:100,r:0,o:100};
+ const span=Math.max(.01,b-a);let t=clamp((now-a)/span,0,1);
+ const ease=EASES[kf.ease]||EASES.ease;
+ let A=kf.from,B=kf.end,u=t;
+ if(kf.mid){if(t<.5){B=kf.mid;u=t*2}else{A=kf.mid;u=(t-.5)*2}}
+ u=ease(clamp(u,0,1));const L=(k)=>A[k]+(B[k]-A[k])*u;
+ return {x:L('x'),y:L('y'),s:L('s'),r:L('r'),o:L('o')}
+}
+const stickerImgs=new Map();
+function stickerImg(id){let im=stickerImgs.get(id);if(!im){im=new Image();im.onload=()=>draw();const st=(typeof STICKERS!=='undefined'?STICKERS:[]).find(x=>x.id===id);if(st)im.src=st.src;stickerImgs.set(id,im)}return im}
+function defaultObjects(){return [
+ {id:uid(),sticker:'boy',name:'Boy',a:0,b:SCENE,x:32,y:58,size:34,kf:makeKf('slide')},
+ {id:uid(),sticker:'girl',name:'Girl',a:0,b:SCENE,x:68,y:58,size:34,kf:makeKf('slider')},
+ {id:uid(),sticker:'heart',name:'Heart',a:0,b:SCENE,x:50,y:38,size:13,kf:makeKf('pulse')},
+ {id:uid(),sticker:'sunflower',name:'Sunflower',a:SCENE,b:SCENE*2,x:82,y:36,size:16,kf:makeKf('float')},
+ {id:uid(),sticker:'saturn',name:'Saturn',a:SCENE*3,b:SCENE*4,x:78,y:34,size:20,kf:makeKf('drift')},
+ {id:uid(),sticker:'feather',name:'Peacock feather',a:SCENE*5,b:SCENE*6,x:80,y:40,size:18,kf:makeKf('rotate')}]}
+function ensureV6(){state.layout=state.layout||'band';if(!Array.isArray(state.objects))state.objects=defaultObjects();
+ for(const t of state.titles){if(!t.kf)t.kf=makeKf('rise');if(t.size>40)t.size=34}
+ for(const o of state.objects)if(!o.kf)o.kf=makeKf('float')}
+function initial(){return {name:'Nee Adhikaalai – Lyric Template',clips:LYRIC_LINES.map((_,i)=>cut('demo',i*SCENE,(i+1)*SCENE)),ratio:'9:16',music:'adhikaalai',offset:0,delay:0,level:80,ambient:0,fadeIn:0.3,fadeOut:1,repeat:false,titles:LYRIC_LINES.map(([text,sub],i)=>({id:uid(),a:i*SCENE,b:(i+1)*SCENE,text,sub,color:'#ffffff',style:'Lyric',size:34,y:50,kf:makeKf('rise')})),layout:'band',objects:defaultObjects(),look:'Original',intensity:100,brightness:100,contrast:100,saturation:100}}
+let state=initial(),pos=0,selected=state.clips[0].id,kind='song',titleId='',objectId='',tab='Music',sub='All tracks',query='',liked=new Set();
 let past=[],future=[],db,saveTimer,persistError=false,hasLoaded=false,importing=false;
 let running=false,rendering=false,muted=false,replay=true,snap=true,zoom=1,activeMedia=null,began=0,base=0,tickID=0;
 let audioCtx,outputNode,monitor,musicGain,originalGain,musicNode,exportDest,audition=null,listenId='',prepareId=0;
@@ -86,12 +119,18 @@ function op(store,mode='readonly'){return db.transaction(store,mode).objectStore
 function done(r){return new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 async function openLocal(){
  if(!window.indexedDB)throw Error('Storage unavailable');
- const req=indexedDB.open('tamil_lyric_studio_5',1);req.onupgradeneeded=()=>{req.result.createObjectStore('project');req.result.createObjectStore('files',{keyPath:'id'})};
+ const req=indexedDB.open('tamil_lyric_studio_6',1);req.onupgradeneeded=()=>{req.result.createObjectStore('project');req.result.createObjectStore('files',{keyPath:'id'})};
  db=await done(req);
+ try{const oldReq=indexedDB.open('tamil_lyric_studio_5',1);const oldDb=await done(oldReq);
+  if(oldDb.objectStoreNames.contains('project')){const oldSaved=await done(oldDb.transaction('project').objectStore('project').get('last'));
+   const cur=await done(op('project').get('last'));
+   if(oldSaved&&!cur){await done(op('project','readwrite').put(oldSaved,'last'));
+    if(oldDb.objectStoreNames.contains('files'))for(const f of await done(oldDb.transaction('files').objectStore('files').getAll()))await done(op('files','readwrite').put(f))}}
+  oldDb.close()}catch(e){}
  const [saved,files]=await Promise.all([done(op('project').get('last')),done(op('files').getAll())]);
  files.forEach(registerFile);
  if(saved&&saved.state?.clips?.every(c=>assets.has(c.src))){
- state=saved.state;liked=new Set(saved.liked||[]);selected=state.clips[0]?.id;kind=state.music?'song':'clip';constrain()}
+ state=saved.state;ensureV6();liked=new Set(saved.liked||[]);selected=state.clips[0]?.id;kind=state.music?'song':'clip';constrain()}
 }
 function saveSoon(){clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,260)}
 function storageIssue(){if(!persistError)toast('Storage is unavailable or full. Export before closing.');persistError=true}
@@ -184,37 +223,52 @@ function sizePicture(res=540){
 function fitBox(){const stage=dom('stage'),b=dom('picture'),ratio=canvas.width/canvas.height;
  const maxH=stage.clientHeight-(mobile.matches?15:22),maxW=stage.clientWidth-22;
  const h=Math.max(10,Math.min(maxH,maxW/ratio));b.style.width=h*ratio+'px';b.style.height=h+'px'}
-function captionDraw(t,w,h){
+function captionDraw(t,w,h,now=pos){
+ const kf=kfAt(t.kf,t.a,t.b,now);
+ ctx.save();ctx.globalAlpha=clamp(kf.o/100,0,1);
+ ctx.translate(w/2+kf.x/100*w,h/2+kf.y/100*h);ctx.rotate(kf.r*Math.PI/180);ctx.scale(kf.s/100,kf.s/100);ctx.translate(-w/2,-h/2);
  if(t.style==='Lyric'){
-  const bandY=h*.26,bandH=h*.48,cx=w/2;let size=t.size*Math.min(w,h)/540*1.55;
+  const bandY=state.layout==='band'?h*.26:0,bandH=state.layout==='band'?h*.48:h,cx=w/2;let size=Math.min(t.size,40)*Math.min(w,h)/540*1.05;
   ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
   const wrap=(text,font,maxW)=>{ctx.font=font;const words=text.split(' '),lines=[];let line='';for(const word of words){const test=line?line+' '+word:word;if(ctx.measureText(test).width>maxW&&line){lines.push(line);line=word}else line=test}if(line)lines.push(line);return lines};
-  let lines=wrap(t.text,'900 '+size+'px Inter,system-ui,sans-serif',w*.86);
-  while(lines.length>3&&size>18){size*=.9;lines=wrap(t.text,'900 '+size+'px Inter,system-ui,sans-serif',w*.86)}
+  let lines=wrap(t.text,'900 '+size+'px Inter,system-ui,sans-serif',w*.60);
+  while(lines.length>3&&size>18){size*=.9;lines=wrap(t.text,'900 '+size+'px Inter,system-ui,sans-serif',w*.60)}
   const lh=size*1.12,subSize=Math.max(20,size*.42),blockH=lines.length*lh+subSize*1.7;
   let y=bandY+Math.max(bandH*.5-blockH/2+lh/2,lh*.62);
   ctx.font='900 '+size+'px Inter,system-ui,sans-serif';
-  for(const line of lines){ctx.shadowColor='rgba(90,20,60,.45)';ctx.shadowBlur=size*.12;ctx.shadowOffsetY=size*.07;ctx.lineWidth=Math.max(2,size*.055);ctx.strokeStyle='rgba(120,40,80,.55)';ctx.strokeText(line,cx,y,w*.88);ctx.fillStyle='#ffffff';ctx.fillText(line,cx,y,w*.88);y+=lh}
-  if(t.sub){ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.font='italic 600 '+subSize+'px "Segoe Script","Brush Script MT",cursive';ctx.fillStyle='#c2185b';const subLines=wrap(t.sub,ctx.font,w*.84);for(const line of subLines.slice(0,2)){ctx.fillText(line,cx,Math.min(y+subSize*.55,bandY+bandH-subSize*.75),w*.86);y+=subSize*1.25}}
-  ctx.restore();return
+  for(const line of lines){ctx.shadowColor='rgba(90,20,60,.45)';ctx.shadowBlur=size*.12;ctx.shadowOffsetY=size*.07;ctx.lineWidth=Math.max(2,size*.055);ctx.strokeStyle='rgba(120,40,80,.55)';ctx.strokeText(line,cx,y,w*.62);ctx.fillStyle='#ffffff';ctx.fillText(line,cx,y,w*.62);y+=lh}
+  if(t.sub){ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.font='italic 600 '+subSize+'px "Segoe Script","Brush Script MT",cursive';ctx.fillStyle='#c2185b';const subLines=wrap(t.sub,ctx.font,w*.58);for(const line of subLines.slice(0,2)){ctx.fillText(line,cx,Math.min(y+subSize*.55,bandY+bandH-subSize*.75),w*.60);y+=subSize*1.25}}
+  ctx.restore();ctx.restore();return
  }
  const size=t.size*Math.min(w,h)/540, posY=h*t.y/100;
  ctx.save();ctx.font=(t.style==='Serif'?'600 '+size+'px Georgia,Tamil,serif':'720 '+size+'px Inter,Tamil,sans-serif');
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=t.color;
  let lines=[];
- for(const para of t.text.split('\n')){let s='';for(let word of para.split(' ')){let test=s?s+' '+word:word;if(ctx.measureText(test).width>w*.88&&s){lines.push(s);s=word}else s=test}lines.push(s)}
+ for(const para of t.text.split('\n')){let s='';for(let word of para.split(' ')){let test=s?s+' '+word:word;if(ctx.measureText(test).width>w*.60&&s){lines.push(s);s=word}else s=test}lines.push(s)}
  const lh=size*1.38;const top=clamp(posY-(lines.length-1)*lh/2,lh*.55,Math.max(lh*.55,h-(lines.length-.45)*lh));
  for(let [i,s] of lines.entries()){let cy=top+i*lh;
- if(t.style==='Box'){const wide=Math.min(w*.9,ctx.measureText(s).width+size*.66);ctx.fillStyle='#09090bd9';ctx.beginPath();ctx.roundRect((w-wide)/2,cy-lh*.51,wide,lh,size*.14);ctx.fill();ctx.fillStyle=t.color}
+ if(t.style==='Box'){const wide=Math.min(w*.64,ctx.measureText(s).width+size*.66);ctx.fillStyle='#09090bd9';ctx.beginPath();ctx.roundRect((w-wide)/2,cy-lh*.51,wide,lh,size*.14);ctx.fill();ctx.fillStyle=t.color}
  else{ctx.shadowColor='#0008';ctx.shadowBlur=size*.16;ctx.shadowOffsetY=size*.05}
- ctx.fillText(s,w/2,cy,w*.89)}
- ctx.restore()
+ ctx.fillText(s,w/2,cy,w*.62)}
+ ctx.restore();ctx.restore()
 }
 function draw(){
  const {c}=at();if(!c||!activeMedia)return;
  const el=activeMedia, w=canvas.width,h=canvas.height,iw=el.videoWidth||el.naturalWidth,ih=el.videoHeight||el.naturalHeight;
  if(!iw||!ih||('readyState'in el&&el.readyState<2))return;
  paintSource(el,c,pos,iw,ih)
+}
+function drawObjects(now,w,h){
+ for(const o of state.objects||[]){
+  if(now<o.a||now>=o.b)continue;
+  const img=o.assetId?assets.get(o.assetId)?.el:stickerImg(o.sticker);
+  if(!img||!(img.naturalWidth||img.videoWidth))continue;
+  const iw2=img.naturalWidth||img.videoWidth,ih2=img.naturalHeight||img.videoHeight;
+  const kf=kfAt(o.kf,o.a,o.b,now),dw=w*o.size/100*kf.s/100,dh=dw*ih2/iw2;
+  ctx.save();ctx.globalAlpha=clamp(kf.o/100,0,1);
+  ctx.translate(w*o.x/100+kf.x/100*w,h*o.y/100+kf.y/100*h);ctx.rotate(kf.r*Math.PI/180);
+  ctx.drawImage(img,-dw/2,-dh/2,dw,dh);ctx.restore()
+ }
 }
 function paintSource(el,c,now,iw,ih,angle=0){
  const w=canvas.width,h=canvas.height,sw=iw,sh=ih;
@@ -223,7 +277,7 @@ function paintSource(el,c,now,iw,ih,angle=0){
  ctx.fillStyle='black';ctx.fillRect(0,0,w,h);
  if(c.src==='demo'){
   const idx=Math.max(0,state.clips.indexOf(c)),hues=[338,18,285,200,150,45,320,260,350],hue=hues[idx%hues.length];
-  const bandY=h*.26,bandH=h*.48,grad=ctx.createLinearGradient(0,bandY,w,bandY+bandH);
+  const bandY=state.layout==='band'?h*.26:0,bandH=state.layout==='band'?h*.48:h,grad=ctx.createLinearGradient(0,bandY,w,bandY+bandH);
   grad.addColorStop(0,'hsl('+hue+' 85% 92%)');grad.addColorStop(.55,'hsl('+((hue+35)%360)+' 80% 84%)');grad.addColorStop(1,'hsl('+((hue+80)%360)+' 75% 88%)');
   ctx.save();ctx.beginPath();ctx.rect(0,bandY,w,bandH);ctx.clip();ctx.fillStyle=grad;ctx.fillRect(0,bandY,w,bandH);
   const zoomPulse=1+Math.sin(now*.7)*.015;ctx.translate(w/2,bandY+bandH/2);ctx.scale(zoomPulse,zoomPulse);ctx.translate(-w/2,-(bandY+bandH/2));
@@ -234,10 +288,12 @@ function paintSource(el,c,now,iw,ih,angle=0){
   ctx.fillStyle='rgba(255,210,120,.9)';ctx.font='700 '+Math.max(13,w*.026)+'px Inter,system-ui,sans-serif';ctx.textAlign='center';ctx.fillText('GOKUL AI VIDEOS',w/2,h*.955);
  }else{
  ctx.save();ctx.filter=visualFilter();
+ if(state.layout==='band'){ctx.beginPath();ctx.rect(0,h*.26,w,h*.48);ctx.clip()}
  if(angle){ctx.translate(w/2,h/2);ctx.rotate(angle);ctx.drawImage(el,-sw*scale/2,-sh*scale/2,sw*scale,sh*scale)}
  else ctx.drawImage(el,(w-iw*scale)/2,(h-ih*scale)/2,iw*scale,ih*scale);
  ctx.restore()}
- for(const t of state.titles)if(t.a<=now&&now<t.b)captionDraw(t,w,h)
+ drawObjects(now,w,h);
+ for(const t of state.titles)if(t.a<=now&&now<t.b)captionDraw(t,w,h,now)
 }
 function updateMedia(force=false){
  const {c,local}=at();const item=assets.get(c?.src),el=item?.el;
@@ -292,7 +348,7 @@ function readTime(follow=false){
 }
 
 
-const navItems=[['Media','media'],['Music','music'],['Edit','split'],['Text','text'],['Looks','looks'],['Mix','mix']];
+const navItems=[['Media','media'],['Music','music'],['Edit','split'],['Text','text'],['Motion','adjust'],['Looks','looks'],['Mix','mix']];
 function nav(){
  dom('rail').innerHTML=navItems.map(([label,icon])=>'<button data-act="tab" data-id="'+label+'" class="'+(label===tab&&(!mobile.matches||studio.classList.contains('sheet'))?'active':'')+'" aria-pressed="'+(label===tab)+'">'+I(icon)+label+'</button>').join('')+btn('help','help','How to use Tamil Lyric Studio','help')
 }
@@ -301,6 +357,7 @@ function openTab(t){
  if(!compact.matches&&t==='Mix')t='Music';tab=t;if(mobile.matches)studio.classList.add('sheet');
  if(t==='Edit'){selected=at().c?.id;kind='clip'}
  if(t==='Mix'||t==='Music')kind='song';
+ if(t==='Motion'){kind='object';if(!objectId&&state.objects?.length)objectId=state.objects[0].id}
  if(t==='Text'){kind='text';if(currentTitle()){titleId=currentTitle().id;if(pos<currentTitle().a||pos>=currentTitle().b)moveTo(currentTitle().a)}}
  panels();timeline()
 }
@@ -355,7 +412,7 @@ function textSettings(){
  return '<div class="group"><label class="field"><span>Text</span><textarea id="captionEdit" maxlength="150" placeholder="Type here…">'+clean(t.text)+'</textarea></label><label class="field"><span>Script sub-line</span><input type="text" id="captionSub" maxlength="120" placeholder="cursive sub-line" value="'+clean(t.sub||'')+'"></label>'+
  '<div class="colors">'+['#ffffff','#ffde7c','#ff638e','#9ceac5','#8ec6ff','#121217'].map(h=>'<button title="'+h+'" data-act="color" data-id="'+h+'" class="swatch '+(t.color===h?'sel':'')+'" style="background:'+h+'"></button>').join('')+'</div>'+
  '<div class="actions">'+['Lyric','Bold','Box','Serif'].map(f=>action('textstyle',f,'','button '+(t.style===f?'selected':''),f)).join('')+'</div>'+
- slider('Size','size',16,82,t.size,1,'','title')+slider('Vertical position','y',6,93,t.y,1,'%','title')+'</div><div class="group"><div class="pair">'+numInput('Start (s)','a',t.a,0,t.b-.1,'title')+numInput('End (s)','b',t.b,t.a+.1,duration(),'title')+'</div>'+
+ slider('Size (small–medium)','size',16,40,Math.min(t.size,40),1,'','title')+slider('Vertical position','y',6,93,t.y,1,'%','title')+'<strong class="heading">Text keyframes</strong>'+kfButtons('textkf',t.kf?.preset||'rise')+easeButtons('textease',t.kf?.ease||'ease')+'</div><div class="group"><div class="pair">'+numInput('Start (s)','a',t.a,0,t.b-.1,'title')+numInput('End (s)','b',t.b,t.a+.1,duration(),'title')+'</div>'+
  '<div class="actions">'+action('addtext','Add text','plus')+action('removeText','Remove','trash')+'</div></div>'
 }
 function textList(){return '<div class="pad">'+action('addtext','Add text','plus','button primary')+'<div class="songlist">'+state.titles.map(t=>'<div class="song '+(currentTitle()===t?'chosenRow':'')+'">'+I('text')+'<button class="info" data-act="title" data-id="'+t.id+'"><strong>'+clean(t.text||'Untitled text')+'</strong><small>'+tc(t.a,true)+' – '+tc(t.b,true)+'</small></button>'+btn('delTitle','trash','Remove title','',t.id)+'</div>').join('')+'</div></div>'}
@@ -364,15 +421,47 @@ function lookPanel(){
 }
 function adjustments(){return '<div class="group"><div class="row"><h3>'+state.look+'</h3>'+action('resetLook','Reset','','link')+'</div>'+slider('Filter strength','intensity',0,100,state.intensity)+'</div><div class="group">'+slider('Brightness','brightness',60,145,state.brightness)+slider('Contrast','contrast',60,145,state.contrast)+slider('Saturation','saturation',0,180,state.saturation)+'</div>'}
 function mediaPanel(){return '<div class="pad">'+action('pickvideo','Import videos or photos','upload','button')+'<div class="cardGrid">'+[...assets.values()].reverse().map(a=>'<div class="asset"><img class="thumb" alt="" src="'+clean(a.thumb||demoThumb)+'"><small class="time">'+(a.type==='image'?'Photo':tc(a.duration))+'</small><span title="'+clean(a.name)+'">'+clean(a.name)+'</span><div class="actions">'+btn('use','film','Start with this media','',a.id)+btn('append','plus','Add to timeline','',a.id)+'</div></div>').join('')+'</div><p class="note">Choose + to append a clip. The filmstrip icon starts a new timeline with that file.</p>'+action('new','New project','plus')+'</div>'}
+const currentObject=()=> (state.objects||[]).find(o=>o.id===objectId)||state.objects?.[0];
+function kfButtons(act,cur){return '<div class="actions">'+Object.entries(KF_PRESETS).map(([k,p])=>action(act,p.label,'','button '+(cur===k?'selected':''),k)).join('')+'</div>'}
+function easeButtons(act,cur){return '<div class="actions">'+Object.keys(EASES).map(e=>action(act,e[0].toUpperCase()+e.slice(1),'','button '+(cur===e?'selected':''),e)).join('')+'</div>'}
+function motionPanel(){
+ const objs=state.objects||[];
+ return '<div class="pad"><strong class="heading">Layout</strong><div class="actions">'
+ +action('layout','Black bars · centre scene','','button '+(state.layout==='band'?'selected':''),'band')
+ +action('layout','Full screen','','button '+(state.layout==='full'?'selected':''),'full')+'</div>'
+ +'<strong class="heading">Add cutout object / character</strong><div class="cardGrid">'
+ +(typeof STICKERS!=='undefined'?STICKERS:[]).map(st=>'<button class="tone" data-act="addsticker" data-id="'+st.id+'"><img alt="" src="'+st.src+'" style="width:100%;height:64px;object-fit:contain">'+st.name+'</button>').join('')
+ +'</div>'+action('pickobject','Upload transparent PNG','upload')
+ +'<p class="note">Objects are background-removed layers. Pick one, choose a keyframe preset, then fine-tune start/end below. Movement is included in MP4 export.</p>'
+ +'<strong class="heading">Objects on timeline</strong><div class="songlist">'
+ +(objs.map(o=>'<div class="song '+(currentObject()===o?'chosenRow':'')+'">'+I('adjust')+'<button class="info" data-act="object" data-id="'+o.id+'"><strong>'+clean(o.name)+'</strong><small>'+tc(o.a,true)+' – '+tc(o.b,true)+' · '+clean(KF_PRESETS[o.kf?.preset]?.label||'Float')+'</small></button>'+btn('delObject','trash','Remove object','',o.id)+'</div>').join('')||'<p class="note">No objects yet.</p>')
+ +'</div>'+(compact.matches?objectSettings():'')+'</div>'
+}
+function kfSlider(label,path,val,min,max,unit=''){return '<div class="control"><div class="row"><label>'+label+'</label><output>'+Math.round(val)+unit+'</output></div><input type="range" data-kf="'+path+'" aria-label="'+label+'" min="'+min+'" max="'+max+'" step="1" value="'+val+'"></div>'}
+function objectSettings(){
+ const o=currentObject();if(!o)return '<div class="empty">'+I('adjust')+'<h3>Add an object</h3><p>Choose a cutout sticker or upload a transparent PNG.</p></div>';
+ const k=o.kf||makeKf('float');
+ return '<div class="group"><strong class="heading">'+clean(o.name)+' · keyframes</strong>'
+ +'<div class="pair">'+numInput('Start (s)','a',o.a,0,Math.max(.1,o.b-.1),'object')+numInput('End (s)','b',o.b,o.a+.1,duration(),'object')+'</div>'
+ +slider('Position X','x',0,100,o.x,1,'%','object')+slider('Position Y','y',0,100,o.y,1,'%','object')+slider('Size','size',4,70,o.size,1,'%','object')+'</div>'
+ +'<div class="group"><strong class="heading">Preset (start → mid → end)</strong>'+kfButtons('objkf',k.preset)
+ +'<strong class="heading">Easing</strong>'+easeButtons('objease',k.ease)+'</div>'
+ +'<div class="group"><strong class="heading">Start keyframe</strong>'
+ +kfSlider('Move X','from.x',k.from.x,-60,60,'%')+kfSlider('Move Y','from.y',k.from.y,-40,40,'%')+kfSlider('Scale','from.s',k.from.s,20,180,'%')+kfSlider('Rotate','from.r',k.from.r,-90,90,'°')+kfSlider('Opacity','from.o',k.from.o,0,100,'%')+'</div>'
+ +'<div class="group"><strong class="heading">End keyframe</strong>'
+ +kfSlider('Move X','end.x',k.end.x,-60,60,'%')+kfSlider('Move Y','end.y',k.end.y,-40,40,'%')+kfSlider('Scale','end.s',k.end.s,20,180,'%')+kfSlider('Rotate','end.r',k.end.r,-90,90,'°')+kfSlider('Opacity','end.o',k.end.o,0,100,'%')
+ +'<div class="actions">'+action('delObject','Remove object','trash','button',o.id)+'</div></div>'
+}
 function panels(){
  const tl=dom('tools'),insp=dom('inspector'),scroll=tl.scrollTop,ip=dom('inspectBody')?.scrollTop||0;
- const old=tl.dataset.page;tl.dataset.page=tab;nav();dom('toolsTitle').textContent={Music:'Music',Edit:'Edit clip',Mix:'Audio mix',Text:'Text',Looks:'Looks',Media:'Media'}[tab];
+ const old=tl.dataset.page;tl.dataset.page=tab;nav();dom('toolsTitle').textContent={Music:'Music',Edit:'Edit clip',Mix:'Audio mix',Text:'Text',Looks:'Looks',Media:'Media',Motion:'Motion · Keyframes'}[tab];
  dom('panelActions').innerHTML=tab==='Music'?btn('pickaudio','plus','Import songs','iconBtn'):tab==='Edit'?btn('pickvideo','plus','Add clip'):tab==='Mix'?btn('resetMix','reset','Reset audio settings'):tab==='Text'?btn('addtext','plus','Add text'):'';
  const narrow=compact.matches;
- tl.innerHTML=tab==='Music'?musicPanel():tab==='Media'?mediaPanel():tab==='Text'?(narrow?textSettings():textList()):tab==='Looks'?lookPanel():tab==='Mix'?(narrow?selectedSettings():musicPanel()):narrow?clipSettings():clipsPanel();
+ tl.innerHTML=tab==='Music'?musicPanel():tab==='Media'?mediaPanel():tab==='Motion'?motionPanel():tab==='Text'?(narrow?textSettings():textList()):tab==='Looks'?lookPanel():tab==='Mix'?(narrow?selectedSettings():musicPanel()):narrow?clipSettings():clipsPanel();
  if(!narrow){
  let title,body,control='';
  if(tab==='Looks'){title='Adjust';body=adjustments()}
+ else if(tab==='Motion'||kind==='object'){title='Keyframe settings';body=objectSettings()}
  else if(kind==='text'||tab==='Text'){title='Text settings';body=textSettings()}
  else if(kind==='clip'){title='Clip settings';body=clipSettings()}
  else{title='Audio mix';body=selectedSettings();control=btn('resetMix','reset','Reset audio settings','iconBtn')}
@@ -472,7 +561,7 @@ function once(el,ev,timeout=15000){
 }
 function chooseFiles(which){
  stop();endListen();
- dom('files').accept=which==='song'?'audio/*,.mp3,.wav,.aac,.m4a,.ogg,.flac':which==='video'?'video/*,image/*':'video/*,image/*,audio/*,.mp3,.wav,.m4a,.ogg,.flac';
+ dom('files').dataset.which=which;dom('files').accept=which==='song'?'audio/*,.mp3,.wav,.aac,.m4a,.ogg,.flac':which==='object'?'image/png,image/webp,image/*':which==='video'?'video/*,image/*':'video/*,image/*,audio/*,.mp3,.wav,.m4a,.ogg,.flac';
  dom('files').value='';dom('files').click()
 }
 async function inspectFile(file){
@@ -548,7 +637,18 @@ async function handleFiles(list){
  }else toast('No playable media. Try an MP4 video, a photo or an MP3 file.')
  }finally{importing=false}
 }
-dom('files').onchange=e=>handleFiles([...e.target.files]);
+dom('files').onchange=e=>{const list=[...e.target.files];
+ if(dom('files').dataset.which==='object'){handleObjectFiles(list)}else handleFiles(list)};
+async function handleObjectFiles(list){
+ if(!list.length||importing)return;importing=true;
+ try{for(const f of list){try{const item=await inspectFile(f);if(item.type!=='image')continue;
+  registerFile(item);if(db)try{await done(op('files','readwrite').put(item))}catch(e){storageIssue()}
+  const start=clamp(pos,0,Math.max(0,duration()-.5));
+  commit(()=>{const o={id:uid(),assetId:item.id,name:item.name,a:start,b:Math.min(duration(),start+4.2),x:50,y:55,size:30,kf:makeKf('float')};
+   state.objects.push(o);objectId=o.id;kind='object';tab='Motion';pos=start});
+  toast('Cutout object added. Choose a keyframe preset.')}catch(e){toast('Could not read that image.')}}}
+ finally{importing=false}
+}
 window.addEventListener('dragover',e=>{e.preventDefault();if(!modal.open)dom('drop').hidden=false});
 window.addEventListener('dragleave',e=>{if(!e.relatedTarget)dom('drop').hidden=true});
 window.addEventListener('drop',e=>{e.preventDefault();dom('drop').hidden=true;if(!modal.open)handleFiles([...e.dataTransfer.files])});
@@ -587,7 +687,7 @@ function setSong(id){
 function zoomTimeline(z){
  const f=pos/(duration()||1);zoom=clamp(z,1,6);timeline();scroller.scrollLeft=dom('strip').clientWidth*f-scroller.clientWidth/2
 }
-function owner(o){return o==='title'?currentTitle():o==='clip'?currentClip():state}
+function owner(o){return o==='title'?currentTitle():o==='clip'?currentClip():o==='object'?currentObject():state}
 let changing;
 document.addEventListener('input',e=>{
  const x=e.target;
@@ -596,6 +696,9 @@ document.addEventListener('input',e=>{
  if(x.id==='captionEdit'||x.id==='captionSub'){
  if(changing!==x){stop();trackUndo();changing=x}if(x.id==='captionEdit')currentTitle().text=x.value;else currentTitle().sub=x.value;draw();textLane();const name=dom('tools').querySelector('.chosenRow strong');if(name)name.textContent=currentTitle().text||'Text';saveSoon();return
  }
+ if(x.dataset.kf){const o=currentObject();if(!o)return;if(changing!==x){trackUndo();changing=x}
+  const [part,prop]=x.dataset.kf.split('.');o.kf[part][prop]=Number(x.value);o.kf.preset='custom';
+  styleRange(x);x.parentElement.querySelector('output').textContent=x.value+(prop==='r'?'°':'%');draw();saveSoon();return}
  if(!x.dataset.key)return;
  if(changing!==x){trackUndo();changing=x}
  styleRange(x);const v=Number(x.value),obj=owner(x.dataset.owner);obj[x.dataset.key]=v;
@@ -611,6 +714,7 @@ document.addEventListener('change',e=>{
  commit(()=>{o[x.dataset.field]=clamp(v,+x.min,+x.max);
  if(x.dataset.owner==='clip'){pos=startOf(o.id);if(x.dataset.field==='b')pos+=Math.max(0,o.b-o.a-.18)}
  if(x.dataset.owner==='title')pos=o.a
+ if(x.dataset.owner==='object')pos=o.a
  })
 });
 function songOffset(value,partial=false){
@@ -661,14 +765,14 @@ function projectMenu(){
 }
 function newProject(demo=false,src=''){
  function apply(){modal.close();closeTools();commit(()=>{state=initial();zoom=1;pos=0;query='';sub='All tracks';
- if(!demo){state.clips=src?[newClip(src)]:[];state.name=src?assets.get(src).name:'Untitled Reel';state.music=null;state.ambient=85}
+ if(!demo){state.objects=[];state.clips=src?[newClip(src)]:[];state.name=src?assets.get(src).name:'Untitled Reel';state.music=null;state.ambient=85}
  tab=demo?'Music':'Media';kind=demo?'song':'clip';selected=state.clips[0]?.id})}
  if(!duration())return apply();
  showDialog(demo?'Open lyric template?':'Start a new edit?','<p>This replaces your current timeline. Your imported files stay in the library. You can undo this change before leaving the editor.</p>'+action('confirmProject',demo?'Open demo':'Start new edit','','button primary')+action('close','Cancel'));
  $('[data-act=confirmProject]').onclick=apply
 }
 function showHelp(){
- showDialog('Using Tamil Lyric Studio','<p><b>Music</b> has playable original + free-licence Tamil tracks with licence labels. Tap a cover to listen or + to use a track. Import your own audio for more music; film songs can be added from the Instagram/Edits library when posting.</p><p><b>Text</b> edits each lyric scene and its script sub-line. <b>Media</b> imports videos and photos and syncs them on the timeline.</p><p><b>Mix</b> lets you slide the highlighted region of a song. <b>Export</b> downloads a real MP4/WebM video. Keep this window visible until it finishes.</p><small>Space to play · S to split · F to expand · Ctrl or ⌘ Z to undo. Your imports stay in this browser.</small>'+action('close','Got it','','button primary'))
+ showDialog('Using Tamil Lyric Studio','<p><b>Music</b> has playable original + free-licence Tamil tracks with licence labels. Tap a cover to listen or + to use a track. Import your own audio for more music; film songs can be added from the Instagram/Edits library when posting.</p><p><b>Text</b> edits each lyric scene and its script sub-line. <b>Media</b> imports videos and photos and syncs them on the timeline.</p><p><b>Motion</b> adds background-removed characters/objects with keyframe presets (Slide, Zoom, Float, Pulse, Rotate, Drift), easing and start/end sliders; black-bar centre scene or full screen. Movement is included in export. <b>Mix</b> lets you slide the highlighted region of a song. <b>Export</b> downloads a real MP4/WebM video. Keep this window visible until it finishes.</p><small>Space to play · S to split · F to expand · Ctrl or ⌘ Z to undo. Your imports stay in this browser.</small>'+action('close','Got it','','button primary'))
 }
 function ratioModal(){
  showDialog('Canvas size','<div class="cardGrid">'+Object.keys(ratios).map(r=>action('setratio',r+(r==='9:16'?'  Reel':''),'ratio','button '+(r===state.ratio?'primary':''),r)).join('')+'</div><p>Use Fit or Fill under Edit to adjust individual shots.</p>')
@@ -870,6 +974,18 @@ function initAction(a,id){
  case 'textstyle':commit(()=>{currentTitle().style=id;pos=clamp(pos,currentTitle().a,currentTitle().b-.01)});break;
  case 'preset':commit(()=>{state.look=id;state.intensity=100});break;
  case 'resetLook':commit(()=>{state.look='Original';state.brightness=state.contrast=state.saturation=state.intensity=100});break;
+ case 'layout':commit(()=>state.layout=id);break;
+ case 'addsticker':{const st=(typeof STICKERS!=='undefined'?STICKERS:[]).find(x=>x.id===id);if(!st)break;
+  const start=clamp(pos,0,Math.max(0,duration()-.5));
+  commit(()=>{const o={id:uid(),sticker:st.id,name:st.name,a:start,b:Math.min(duration(),start+4.2),x:50,y:55,size:(st.id==='boy'||st.id==='girl')?34:18,kf:makeKf(st.id==='heart'?'pulse':'float')};
+   state.objects.push(o);objectId=o.id;kind='object';pos=start});break}
+ case 'pickobject':chooseFiles('object');break;
+ case 'object':{const o=state.objects.find(x=>x.id===id);if(o){objectId=id;kind='object';pos=clamp(pos,o.a,Math.max(o.a,o.b-.01));panels();draw()}break}
+ case 'delObject':commit(()=>{state.objects=state.objects.filter(x=>x.id!==id);objectId=state.objects[0]?.id||''});break;
+ case 'objkf':{const o=currentObject();if(o)commit(()=>{o.kf=makeKf(id,o.kf?.ease||'ease');pos=o.a});break}
+ case 'objease':{const o=currentObject();if(o)commit(()=>{o.kf.ease=id;pos=o.a});break}
+ case 'textkf':{const t=currentTitle();if(t)commit(()=>{t.kf=makeKf(id,t.kf?.ease||'ease');pos=t.a});break}
+ case 'textease':{const t=currentTitle();if(t)commit(()=>{t.kf.ease=id;pos=t.a});break}
  case 'export':exportMenu();break;
  case 'record':makeExport();break;
  case 'cancelExport':cancelExport();break;
