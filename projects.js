@@ -74,13 +74,26 @@ function renderLogin(){
   }catch(err){authBusy=false;authError=err.message||'Sign in failed';renderLogin()}
  });
 }
+async function loadLocal(){
+ if(!db)await openDB();
+ projects=await all();
+ for(const p of projects){
+  const n=cleanName(p.name);
+  if(n!==p.name){p.name=n;if(p.state)p.state.name=n;await put(p)}
+ }
+}
 async function afterLogin(){
- /* First-login migration: local projects already in IndexedDB are merged
-    and pushed to the account by syncCloud (latest updated_at wins). */
+ /* Login-from-form path: init() returned at the login screen before
+    opening IndexedDB, so load local projects first — otherwise sync
+    merged against an empty list and put() threw on a null db, leaving
+    cloud projects unpulled on a fresh device (phone bug v11.1).
+    syncCloud then pulls cloud rows + pushes local/legacy (claim). */
+ try{await loadLocal()}catch(e){projects=projects||[]}
  loaded=true;view='projects';show();setCloudStatus('saving');
  await syncCloud(false);
+ if(!home.hidden)render();
  const u=TLSAuth.user;
- if(u)TLS.toast('Welcome ☁ '+(u.email||''));
+ if(u&&window.TLS&&TLS.toast)TLS.toast('Welcome ☁ '+(u.email||''));
 }
 async function render(){
  const list=filtered();
@@ -159,6 +172,7 @@ async function syncCloud(manual){
  if(!navigator.onLine){setCloudStatus('offline');if(manual)TLS.toast('Offline — will sync when online');return}
  syncing=true;setCloudStatus('saving');
  try{
+  if(!db)await loadLocal(); /* fresh-device login: db may not be open yet */
   const queue=JSON.parse(localStorage.getItem('tls_cloud_deletes')||'[]');
   for(const id of queue){try{await TLSCloud.remove(id)}catch(e){}}
   localStorage.removeItem('tls_cloud_deletes');
@@ -166,7 +180,7 @@ async function syncCloud(manual){
   const {merged,toPush}=TLSCloud.mergeProjects(projects,rows);
   projects=merged;
   for(const p of projects)await put(p);
-  for(const p of toPush){p.mediaRefs=await TLSCloud.uploadMedia(p);await TLSCloud.push(p);p.cloud=true;await put(p)}
+  for(const p of toPush){p.mediaRefs=await TLSCloud.uploadMedia(p);await TLSCloud.push(p);p.cloud=true;p.legacy=false;await put(p)}
   setCloudStatus('saved');if(!home.hidden)render();
   if(manual)TLS.toast('Cloud synced ☁ '+projects.length+' project'+(projects.length===1?'':'s'));
  }catch(e){
@@ -373,13 +387,7 @@ document.addEventListener('keydown',e=>{
   if(!TLSAuth.user){renderLogin();return}
  }
  render(); /* loading skeleton first */
- try{await openDB()}catch(e){home.hidden=true;return}
- projects=await all();
- /* migrate old seeded name wording */
- for(const p of projects){
-  const n=cleanName(p.name);
-  if(n!==p.name){p.name=n;if(p.state)p.state.name=n;await put(p)}
- }
+ try{await loadLocal()}catch(e){home.hidden=true;return}
  const wait=setInterval(async()=>{
   if(!window.TLS||!TLS.ready())return;clearInterval(wait);
   if(!projects.length){

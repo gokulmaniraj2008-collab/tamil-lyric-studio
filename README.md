@@ -4,6 +4,11 @@ Free Tamil lyric video editor — mobile + desktop responsive.
 Live: https://tamil-lyric-studio.vercel.app
 Repo: https://github.com/gokulmaniraj2008-collab/tamil-lyric-studio
 
+## v11.1 — Cloud sync pull fix (phone empty Projects)
+- Root cause: projects synced pre-login (v10) have `user_id = null`; the v11 per-user list (`user_id = me`) + owner RLS made them invisible, and local copies already flagged `cloud:true` were never re-pushed to claim them — so a fresh phone login showed an empty clean studio with "Saved to cloud". Also, login-from-form ran sync before IndexedDB was opened.
+- Fix: API list includes legacy `user_id is null` rows; merge pulls them and pushes back once to stamp the account as owner; local projects missing from the cloud list re-push regardless of the local cloud flag; login loads local DB before sync; Sync now = pull + push. Empty local list never deletes cloud projects.
+- **Action required once:** re-run the updated SQL from the ☁ sheet in Supabase → SQL Editor (owner select/update policies now allow `user_id is null` so legacy rows can be claimed; after claim they are owner-only). Then deploy and tap Sync now on phone.
+
 ## v11 — Login (Supabase Auth via Vercel, no guest mode)
 - Login required to use the studio (no guest/continue-without-login — removed per user, compact UI): dark Edits-style sign-in screen, email+password Sign in / Create account, Continue with Google. Session tokens live in httpOnly cookies set by `api/auth.js`; passwords/keys never in code, repo or client storage. Projects header avatar shows the account initial; tap it for account sheet + Sign out.
 - Per-user cloud: `api/projects.js` + `api/media.js` return 401 when signed out and scope everything to the signed-in user (`studio_projects.user_id`, media under `<user_id>/...` in bucket `studio-media`); the user's token is forwarded to Supabase so RLS owner policies apply. Existing local projects migrate into the account on first login (sync merge pushes them; legacy cloud rows with no owner are claimed by the first saver). Manual anon-key fallback removed (stored keys wiped on load).

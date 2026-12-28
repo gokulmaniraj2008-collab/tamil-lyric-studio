@@ -32,9 +32,10 @@ const SQL=[
 "drop policy if exists \"studio owner insert\" on public.studio_projects;",
 "drop policy if exists \"studio owner update\" on public.studio_projects;",
 "drop policy if exists \"studio owner delete\" on public.studio_projects;",
-"create policy \"studio owner select\" on public.studio_projects for select to authenticated using (auth.uid()::text = user_id);",
+"-- user_id is null = legacy v10 row (pre-login): first signed-in sync claims it, then owner-only",
+"create policy \"studio owner select\" on public.studio_projects for select to authenticated using (user_id is null or auth.uid()::text = user_id);",
 "create policy \"studio owner insert\" on public.studio_projects for insert to authenticated with check (auth.uid()::text = user_id);",
-"create policy \"studio owner update\" on public.studio_projects for update to authenticated using (auth.uid()::text = user_id) with check (auth.uid()::text = user_id);",
+"create policy \"studio owner update\" on public.studio_projects for update to authenticated using (user_id is null or auth.uid()::text = user_id) with check (auth.uid()::text = user_id);",
 "create policy \"studio owner delete\" on public.studio_projects for delete to authenticated using (auth.uid()::text = user_id);",
 "",
 "-- Media files: create private bucket first:",
@@ -68,20 +69,29 @@ function projectToRow(p){
 }
 function rowToProject(r){
  return {id:r.id,name:r.name,state:r.state||{},liked:r.liked||[],saved:!!r.saved,
-  thumb:r.thumb||'',mediaRefs:r.media||[],updated:Date.parse(r.updated_at)||0,cloud:true};
+  thumb:r.thumb||'',mediaRefs:r.media||[],updated:Date.parse(r.updated_at)||0,cloud:true,
+  legacy:!r.user_id};
 }
-/* Latest updated_at wins. Returns merged list + local projects to push. */
+/* Latest updated_at wins. Returns merged list + projects to push.
+   Push rules (v11.1 sync fix):
+   - local project missing from the cloud list is pushed even if its local
+     cloud flag is set (flag may predate login / row may be legacy null-owner
+     and invisible to the per-user list — re-push claims it for this account);
+   - legacy cloud rows (user_id null) pulled from the server are pushed back
+     once so the server stamps this account as owner;
+   - empty local list never deletes anything: cloud rows always merge in. */
 function mergeProjects(local,cloudRows){
- const byId=new Map(),toPush=[];
+ const byId=new Map(),toPush=[],cloudIds=new Set();
  for(const p of local||[])byId.set(p.id,{...p});
  for(const r of cloudRows||[]){
+  cloudIds.add(r.id);
   const c=rowToProject(r),l=byId.get(c.id);
-  if(!l){byId.set(c.id,c)}
-  else if(c.updated>l.updated){byId.set(c.id,{...c})}
-  else{byId.set(c.id,{...l,cloud:true,mediaRefs:(l.mediaRefs&&l.mediaRefs.length)?l.mediaRefs:c.mediaRefs});
-   if(l.updated>c.updated)toPush.push(byId.get(c.id))}
+  if(!l){byId.set(c.id,c);if(c.legacy)toPush.push(c)}
+  else if(c.updated>l.updated){byId.set(c.id,{...c});if(c.legacy)toPush.push(byId.get(c.id))}
+  else{byId.set(c.id,{...l,cloud:true,legacy:c.legacy,mediaRefs:(l.mediaRefs&&l.mediaRefs.length)?l.mediaRefs:c.mediaRefs});
+   if(l.updated>c.updated||c.legacy)toPush.push(byId.get(c.id))}
  }
- for(const p of byId.values())if(!p.cloud)toPush.push(p);
+ for(const p of byId.values())if(!cloudIds.has(p.id)&&!toPush.includes(p))toPush.push(p);
  return {merged:[...byId.values()].sort((a,b)=>b.updated-a.updated),toPush};
 }
 function mediaIdsOf(state){
